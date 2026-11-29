@@ -63,6 +63,22 @@ public class BACKEND_MATCH : MonoBehaviour
     [Tooltip("내 로딩이 끝난 뒤 다른 유저를 기다리는 최대 시간(초). 넘으면 기다리지 않고 입장합니다.")]
     [SerializeField] private float sceneLoadSyncTimeout = 30f;  // 내 로딩이 끝난 뒤 다른 유저를 기다리는 최대 시간(초)
 
+    [Header("매칭 현황판 문구 (4단계: 대기방 생성 → 상대 찾기 → 매칭 완료 → 전장 입장)")]
+    [SerializeField] private string stageCreatingRoomText = "대기방 생성 중...";     // 1단계: 매칭 서버 연결 ~ 대기방 생성
+    [SerializeField] private string stageSearchingText = "상대 찾는 중...";          // 2단계: 상대 플레이어 찾는 중
+    [SerializeField] private string stageMatchedText = "매칭 완료!";                // 3단계: 매칭 성사 ~ 게임방에 모이는 중
+    [SerializeField] private string stageEnteringText = "전장에 들어가는 중...";     // 4단계(마지막): 씬 이동 직전 (로딩 패널에도 이 문구 표시)
+    [SerializeField] private string rematchNoticeText = "연결이 끊긴 플레이어가 있어 다시 매칭합니다.";  // 매칭 완료 후 누군가 끊겼을 때 안내
+    [Tooltip("각 단계 문구를 최소 이 시간(초) 보여 준 뒤 다음 단계로 넘긴다. (문구가 너무 빨리 지나가지 않게)")]
+    [SerializeField] private float minStageSeconds = 0.8f;      // 각 단계 문구를 보여 주는 최소 시간(초)
+    [Tooltip("'전장에 들어가는 중' 문구를 최소 이 시간(초) 보여 준 뒤 씬을 불러오기 시작한다.")]
+    [SerializeField] private float minEnteringSeconds = 1f;     // 마지막 문구를 보여 주는 최소 시간(초)
+
+    [Header("매칭 완료 후 끊김 → 다시 매칭")]
+    [Tooltip("매칭 완료 후 이 시간(초) 안에 모든 참가자가 게임방에 모이지 않으면(누군가 튕김) 다시 매칭한다.")]
+    [SerializeField] private float gameRoomGatherTimeout = 15f;  // 게임방에 모두 모일 때까지 기다리는 최대 시간(초)
+    [SerializeField] private float rematchDelaySeconds = 1.5f;   // 재매칭 안내를 보여 준 뒤 다시 매칭을 시작하기까지 시간(초)
+
     [Header("디버그 로그")]
     [SerializeField] private bool logVerboseMatchEvents = true;  // 켜면 매칭 과정 로그를 자세히 출력 (문제를 찾을 때만 켜기)
 
@@ -83,6 +99,17 @@ public class BACKEND_MATCH : MonoBehaviour
     private bool pollMatchEvents;
     private bool loginButtonListenerAdded;
     private bool playButtonListenerAdded;
+
+    // 매칭 현황판 단계 (문구가 너무 빨리 지나가지 않게 화면 단계는 실제 단계를 한 칸씩 따라간다)
+    private enum MatchStage { None = 0, CreatingRoom = 1, Searching = 2, Matched = 3, Entering = 4 }
+    private MatchStage targetStage;        // 실제로 진행된 단계
+    private MatchStage shownStage;         // 지금 화면에 보이는 단계
+    private float shownStageAt;            // 지금 단계를 화면에 띄운 시각
+    private bool sceneLoadCommitted;       // 씬 불러오기를 시작했는가 (이후 끊김은 인게임 재접속 처리에 맡긴다)
+    private bool rematchInProgress;        // 끊김으로 다시 매칭을 준비하는 중
+    private bool gameServerJoinRequested;  // 인게임 서버에 접속을 요청했는가 (정리할 때 나가야 함)
+    private float matchSuccessAt = -1f;    // 매칭이 성사된 시각 (-1 = 아직)
+    private Coroutine enterRoutine;        // "전장에 들어가는 중" 대기 코루틴
 
     private int currentOperationId;
     private TacticalMatchMode selectedMode;
@@ -127,6 +154,12 @@ public class BACKEND_MATCH : MonoBehaviour
 
     private void Update()
     {
+        if (isPrimaryInstance)
+        {
+            UpdateStageDisplay();
+            CheckGameRoomGatherTimeout();
+        }
+
         if (isPrimaryInstance && pollMatchEvents)
         {
             try
@@ -246,6 +279,75 @@ public class BACKEND_MATCH : MonoBehaviour
         Debug.Log("[BACKEND_MATCH] Match UI updated | title=" + title + " | players=" + playerCount + " | progress=" + progress);
     }
 
+    // ── 매칭 현황판 4단계 ──────────────────────────────────────────────────────
+
+    // 새 매칭 시작: 1단계를 바로 보여 준다.
+    private void StartStages()
+    {
+        targetStage = MatchStage.CreatingRoom;
+        ShowStage(MatchStage.CreatingRoom);
+    }
+
+    // 단계 진행 (뒤로는 가지 않음). 화면은 Update 에서 최소 시간을 지키며 한 칸씩 따라간다.
+    private void AdvanceStage(MatchStage stage)
+    {
+        if (stage > targetStage) targetStage = stage;
+        // 취소 요청과 매칭 성사가 엇갈린 경우처럼 단계 표시가 멈춰 있으면 바로 그 단계를 보여 준다.
+        if (shownStage == MatchStage.None && targetStage != MatchStage.None) ShowStage(targetStage);
+    }
+
+    // 매칭 취소/오류/재매칭 안내처럼 4단계가 아닌 문구를 띄울 때 단계 표시를 멈춘다.
+    private void StopStages()
+    {
+        targetStage = MatchStage.None;
+        shownStage = MatchStage.None;
+    }
+
+    private void UpdateStageDisplay()
+    {
+        if (shownStage == MatchStage.None || shownStage >= targetStage) return;
+        if (Time.unscaledTime - shownStageAt < minStageSeconds) return;
+        ShowStage(shownStage + 1);
+    }
+
+    private void ShowStage(MatchStage stage)
+    {
+        shownStage = stage;
+        shownStageAt = Time.unscaledTime;
+        RefreshStageText();
+    }
+
+    private void RefreshStageText()
+    {
+        if (shownStage == MatchStage.None) return;
+
+        string title = GetModeDisplayName(selectedMode) + " 매칭";
+        string count = string.Empty;   // 1단계는 인원 표시 없음, 2단계부터 모집 인원 표시
+        string progress;
+        switch (shownStage)
+        {
+            case MatchStage.CreatingRoom: progress = stageCreatingRoomText; break;
+            case MatchStage.Searching: progress = stageSearchingText; count = GetGatheredCountText(); break;
+            case MatchStage.Matched: progress = stageMatchedText; count = GetGatheredCountText(); break;
+            default: progress = stageEnteringText; count = GetGatheredCountText(); break;
+        }
+        SetMatchStatus(title, count, progress);
+    }
+
+    // 모집 인원 "모인 수 / 필요 인원"
+    //  2단계(상대 찾는 중): 뒤끝 서버는 매칭이 잡히기 전까지 몇 명을 찾았는지 알려 주지 않는다. → 대기방에 있는 나(1명)만 센다.
+    //  3단계(매칭 완료)   : 게임방에 접속한 인원 (1명 아래로는 내려가지 않음)
+    //  4단계(전장 입장)   : 모두 모임
+    private string GetGatheredCountText()
+    {
+        int target = selectedMatchCard != null ? selectedMatchCard.matchHeadCount : Mathf.Max(joinedGameSessionIds.Count, 1);
+        int gathered;
+        if (shownStage == MatchStage.Entering) gathered = target;
+        else if (shownStage == MatchStage.Matched) gathered = Mathf.Clamp(joinedGameSessionIds.Count, 1, target);
+        else gathered = 1;
+        return gathered + " / " + target;
+    }
+
     private void OnPlayButtonClicked()
     {
         Debug.Log("[BACKEND_MATCH] Main play button clicked.");
@@ -341,10 +443,15 @@ public class BACKEND_MATCH : MonoBehaviour
         matchedCardInDate = null;
         joinedGameSessionIds.Clear();
         joinedGameRecords.Clear();
+        sceneLoadCommitted = false;
+        rematchInProgress = false;
+        gameServerJoinRequested = false;
+        matchSuccessAt = -1f;
 
         SetPlayButtonLabel("매칭취소");
+        UpdatePlayButtonInteractable();
         SetMatchPanelVisible(true);
-        SetMatchStatus(GetModeDisplayName(selectedMode) + " 매칭", "인원 확인 중", "매치 카드 설정을 확인하는 중입니다.");
+        StartStages();   // 1단계: 대기방 생성 중
         Debug.Log("[BACKEND_MATCH] Starting match search. Mode=" + selectedMode + ", inDate=" + configuredInDate + ", operation=" + thisOperation);
 
         Backend.Match.GetMatchList(callback =>
@@ -374,7 +481,6 @@ public class BACKEND_MATCH : MonoBehaviour
                       ", mode=" + selectedMatchCard.matchModeTypeName +
                       ", target players=" + selectedMatchCard.matchHeadCount);
 
-            SetMatchStatus(GetModeDisplayName(selectedMode) + " 매칭", "대기 인원 1 / " + selectedMatchCard.matchHeadCount, "대기방 서버에 연결하는 중입니다.");
             RequestMatchMakingServerConnection();
         });
     }
@@ -554,6 +660,11 @@ public class BACKEND_MATCH : MonoBehaviour
         Backend.Match.OnMatchInGameAccess += HandleMatchInGameAccess;
         Backend.Match.OnMatchInGameStart -= HandleMatchInGameStart;
         Backend.Match.OnMatchInGameStart += HandleMatchInGameStart;
+        // 매칭 완료 후 씬 이동 전 끊김 감지 (인게임 중 끊김은 NetConnectionManager 가 따로 처리)
+        Backend.Match.OnSessionOffline -= HandleSessionOfflineBeforeGame;
+        Backend.Match.OnSessionOffline += HandleSessionOfflineBeforeGame;
+        Backend.Match.OnLeaveInGameServer -= HandleLeaveInGameServerBeforeGame;
+        Backend.Match.OnLeaveInGameServer += HandleLeaveInGameServerBeforeGame;
         Debug.Log("[BACKEND_MATCH] BACKND Match events registered.");
     }
 
@@ -606,7 +717,6 @@ public class BACKEND_MATCH : MonoBehaviour
         }
 
         waitingRoomCreationRequested = true;
-        SetMatchStatus(GetModeDisplayName(selectedMode) + " 매칭", "대기 인원 1 / " + selectedMatchCard.matchHeadCount, "대기방을 생성하는 중입니다.");
         Debug.Log("[BACKEND_MATCH] Calling Backend.Match.CreateMatchRoom().");
         Backend.Match.CreateMatchRoom();
     }
@@ -637,7 +747,7 @@ public class BACKEND_MATCH : MonoBehaviour
 
         matchRequestSent = true;
         SetPlayButtonLabel("매칭취소");
-        SetMatchStatus(GetModeDisplayName(selectedMode) + " 매칭", "대기 인원 1 / " + selectedMatchCard.matchHeadCount, "대기 중인 상대를 찾고 있습니다.");
+        AdvanceStage(MatchStage.Searching);   // 2단계: 상대 찾는 중
         Debug.Log("[BACKEND_MATCH] Calling RequestMatchMaking. Type=" + selectedMatchCard.matchType +
                   ", ModeType=" + selectedMatchCard.matchModeType + ", inDate=" + selectedMatchCard.inDate);
         Backend.Match.RequestMatchMaking(selectedMatchCard.matchType, selectedMatchCard.matchModeType, selectedMatchCard.inDate);
@@ -651,11 +761,7 @@ public class BACKEND_MATCH : MonoBehaviour
         if (args.ErrInfo == ErrorCode.Match_InProgress)
         {
             Debug.Log("[BACKEND_MATCH] Matchmaking request accepted. The server is searching for opponents.");
-            if (!cancellationRequested && selectedMatchCard != null)
-            {
-                SetMatchStatus(GetModeDisplayName(selectedMode) + " 매칭", "대기 인원 1 / " + selectedMatchCard.matchHeadCount,
-                    "상대 플레이어를 찾고 있습니다. 매칭을 중단하려면 버튼을 누르세요.");
-            }
+            if (!cancellationRequested && selectedMatchCard != null) AdvanceStage(MatchStage.Searching);
             return;
         }
 
@@ -681,12 +787,9 @@ public class BACKEND_MATCH : MonoBehaviour
         enteringGame = true;
         matchedCardInDate = string.IsNullOrEmpty(args.MatchCardIndate) ? selectedMatchCard.inDate : args.MatchCardIndate;
         matchedRoomInfo = args.RoomInfo;
-        if (selectedMatchCard != null)
-        {
-            SetMatchStatus(GetModeDisplayName(selectedMode) + " 매칭 완료",
-                selectedMatchCard.matchHeadCount + " / " + selectedMatchCard.matchHeadCount,
-                "게임 서버에 접속하고 있습니다.");
-        }
+        matchSuccessAt = Time.unscaledTime;
+        sceneLoadCommitted = false;
+        AdvanceStage(MatchStage.Matched);   // 3단계: 매칭 완료
         SetPlayButtonLabel("방 입장 중...");
         if (playButton != null) playButton.interactable = false;
         Debug.Log("[BACKEND_MATCH] Match established. Shared inDate=" + matchedCardInDate +
@@ -735,6 +838,7 @@ public class BACKEND_MATCH : MonoBehaviour
             return;
         }
 
+        gameServerJoinRequested = true;
         pollMatchEvents = true;
         Debug.Log("[BACKEND_MATCH] In-game server socket accepted; waiting for OnSessionJoinInServer.");
     }
@@ -743,6 +847,7 @@ public class BACKEND_MATCH : MonoBehaviour
     {
         // 재접속(JoinGameServer isReconnect=true) 중에는 JoinGameRoom을 호출하면 InvalidOperation 오류가 난다. NetConnectionManager가 처리한다.
         if (InGameNet.IsReconnecting) return;
+        if (!enteringGame || sceneLoadCommitted) return;   // 매칭 완료 전이거나(재매칭 등) 이미 입장 진행 중이면 무시
         Debug.Log("[BACKEND_MATCH] OnSessionJoinInServer event received: " + args.ErrInfo.Reason + " / " + args.ErrInfo.Category);
         if (args.ErrInfo.Category != ErrorCode.Success)
         {
@@ -764,6 +869,7 @@ public class BACKEND_MATCH : MonoBehaviour
     {
         // 재접속 때 받는 유저 목록은 InGameNet이 처리한다. (매칭 UI/실패 처리가 끼어들지 않게 한다)
         if (InGameNet.IsReconnecting) return;
+        if (!enteringGame || sceneLoadCommitted) return;   // 매칭 완료 전이거나(재매칭 등) 이미 입장 진행 중이면 무시
         Debug.Log("[BACKEND_MATCH] OnSessionListInServer event received: " + args.ErrInfo);
         if (args.ErrInfo != ErrorCode.Success)
         {
@@ -789,6 +895,7 @@ public class BACKEND_MATCH : MonoBehaviour
     private void HandleMatchInGameAccess(MatchInGameSessionEventArgs args)
     {
         Debug.Log("[BACKEND_MATCH] OnMatchInGameAccess event received: " + args.ErrInfo);
+        if (!enteringGame || sceneLoadCommitted) return;   // 매칭 완료 전이거나(재매칭 등) 이미 입장 진행 중이면 무시
         if (args.ErrInfo != ErrorCode.Success || args.GameRecord == null || args.GameRecord.m_sessionId == null)
         {
             Debug.LogWarning("[BACKEND_MATCH] Ignoring incomplete in-game access event.");
@@ -809,15 +916,21 @@ public class BACKEND_MATCH : MonoBehaviour
         }
     }
 
-    private void UpdateInGamePlayerCount(string progressMessage)
+    // 게임방에 모인 인원이 바뀌면 3~4단계의 인원 글자만 갱신한다. (문구는 그대로)
+    private void UpdateInGamePlayerCount(string logMessage)
     {
-        int targetCount = selectedMatchCard != null ? selectedMatchCard.matchHeadCount : 2;
-        SetMatchStatus(GetModeDisplayName(selectedMode) + " 매칭 완료", Mathf.Min(joinedGameSessionIds.Count, targetCount) + " / " + targetCount, progressMessage);
+        Debug.Log("[BACKEND_MATCH] " + logMessage + " (" + joinedGameSessionIds.Count + ")");
+        if (shownStage >= MatchStage.Matched) RefreshStageText();
     }
 
     private void HandleMatchInGameStart()
     {
         Debug.Log("[BACKEND_MATCH] OnMatchInGameStart event received from BACKND.");
+        if (!enteringGame || rematchInProgress)
+        {
+            Debug.LogWarning("[BACKEND_MATCH] OnMatchInGameStart ignored: no matched room (cancelled or re-matching).");
+            return;
+        }
         if (gameStartHandled)
         {
             Debug.LogWarning("[BACKEND_MATCH] Duplicate OnMatchInGameStart event ignored.");
@@ -844,8 +957,7 @@ public class BACKEND_MATCH : MonoBehaviour
         isMatchSearchActive = false;
         enteringGame = true;
         SetPlayButtonLabel("게임 입장 중...");
-        SetMatchStatus(GetModeDisplayName(selectedMode) + " 매칭 완료", selectedMatchCard.matchHeadCount + " / " + selectedMatchCard.matchHeadCount,
-            "모든 참가자의 준비가 완료되었습니다. 맵으로 이동합니다.");
+        AdvanceStage(MatchStage.Entering);   // 4단계: 전장에 들어가는 중
         Debug.Log("[BACKEND_MATCH] Loading shared deterministic map. RoomToken=" + roomToken +
                   ", inDate=" + matchedCardInDate + ", mode=" + selectedMode + ", index=" + sceneIndex + ", scene=" + chosenScene);
         // 참가자 명단(세션ID/닉네임) 수집 + 레드/블루 팀 배정을 마친 뒤 씬을 이동한다. (씬이 바뀌어도 InGameNet은 유지)
@@ -853,8 +965,132 @@ public class BACKEND_MATCH : MonoBehaviour
         MatchType matchedCardType = selectedMatchCard != null ? selectedMatchCard.matchType : MatchType.MMR;
         InGameNet.Ensure().PrepareFromMatch(joinedGameRecords.Values, selectedMode, chosenScene, roomToken, matchedCardInDate, matchedCardType);
 
+        // "전장에 들어가는 중" 을 최소 minEnteringSeconds 보여 준 뒤 씬을 불러온다. 그 사이 누가 끊기면 다시 매칭한다.
         // 씬을 미리 불러 두고, 모든 참가자가 불러오기를 끝냈을 때 같이 이동한다. (먼저 들어가서 기다리는 유저가 생기지 않게)
-        StartCoroutine(Co_LoadMatchSceneTogether(chosenScene));
+        enterRoutine = StartCoroutine(Co_EnterBattlefield(chosenScene));
+    }
+
+    private IEnumerator Co_EnterBattlefield(string sceneName)
+    {
+        // 4단계 문구가 실제로 화면에 뜬 뒤 최소 시간을 기다린다. (앞 단계 문구도 최소 시간씩 보여 준 다음)
+        while (shownStage < MatchStage.Entering || Time.unscaledTime - shownStageAt < minEnteringSeconds)
+        {
+            if (shownStage == MatchStage.None) ShowStage(MatchStage.Entering);   // 단계 표시가 멈췄어도 마지막 문구는 반드시 보여 준다
+            yield return null;
+        }
+
+        enterRoutine = null;
+        sceneLoadCommitted = true;   // 여기부터는 씬을 불러온다. (이후 끊김은 인게임 재접속/이탈 처리가 담당)
+        yield return Co_LoadMatchSceneTogether(sceneName);
+    }
+
+    // ── 매칭 완료 후 끊김 → 다시 매칭 ──────────────────────────────────────────
+
+    // 매칭 완료 후 씬을 불러오기 전에 누군가(나 포함) 접속이 끊겼다.
+    private void HandleSessionOfflineBeforeGame(MatchInGameSessionEventArgs args)
+    {
+        if (!enteringGame || sceneLoadCommitted || rematchInProgress || InGameNet.IsReconnecting) return;
+        string who = args != null && args.GameRecord != null ? args.GameRecord.m_nickname : "?";
+        RestartMatchAfterDrop("참가자 연결 끊김: " + who);
+    }
+
+    // 매칭 완료 후 씬을 불러오기 전에 내 인게임 서버 연결이 끊겼다.
+    private void HandleLeaveInGameServerBeforeGame(MatchInGameSessionEventArgs args)
+    {
+        if (!enteringGame || sceneLoadCommitted || rematchInProgress || InGameNet.IsReconnecting) return;
+        RestartMatchAfterDrop("인게임 서버 연결 끊김");
+    }
+
+    // 매칭 완료 후 일정 시간 안에 모든 참가자가 게임방에 모이지 않았다. (누군가 접속 도중 튕김)
+    private void CheckGameRoomGatherTimeout()
+    {
+        if (!enteringGame || gameStartHandled || rematchInProgress || matchSuccessAt < 0f) return;
+        if (Time.unscaledTime - matchSuccessAt < gameRoomGatherTimeout) return;
+        RestartMatchAfterDrop("게임방에 모든 참가자가 모이지 않음 (" + gameRoomGatherTimeout + "초)");
+    }
+
+    // 지금 매칭을 정리하고, 안내 문구를 잠깐 보여 준 뒤 처음부터 다시 매칭한다.
+    private void RestartMatchAfterDrop(string reason)
+    {
+        if (rematchInProgress) return;
+        rematchInProgress = true;
+        Debug.LogWarning("[BACKEND_MATCH] 씬 이동 전 끊김 감지 → 다시 매칭합니다. 이유: " + reason);
+
+        if (enterRoutine != null) { StopCoroutine(enterRoutine); enterRoutine = null; }
+
+        // 인게임 준비 정리 (재접속 관리자가 끊김으로 착각하지 않도록 먼저 매치를 닫는다)
+        enteringGame = false;
+        gameStartHandled = false;
+        if (InGameNet.Instance != null && InGameNet.Instance.HasActiveMatch) InGameNet.Instance.EndMatch();
+
+        // 서버 정리: 게임 서버 → 대기방 → 매칭 서버
+        LeaveAllMatchServers();
+
+        matchServerSocketRequested = false;
+        matchServerAuthenticated = false;
+        waitingRoomCreationRequested = false;
+        waitingRoomCreated = false;
+        matchRequestSent = false;
+        cancellationRequested = false;
+        matchedRoomInfo = null;
+        matchedCardInDate = null;
+        matchSuccessAt = -1f;
+        joinedGameSessionIds.Clear();
+        joinedGameRecords.Clear();
+
+        // 매칭은 계속 진행 중인 상태로 둔다. (이 사이에 버튼을 누르면 취소된다)
+        isMatchSearchActive = true;
+        currentOperationId++;
+        int restartOperation = currentOperationId;
+
+        StopStages();
+        SetPlayButtonLabel("매칭취소");
+        UpdatePlayButtonInteractable();
+        SetMatchPanelVisible(true);
+        SetMatchStatus(GetModeDisplayName(selectedMode) + " 매칭", string.Empty, rematchNoticeText);
+
+        StartCoroutine(Co_RestartMatchSearch(restartOperation));
+    }
+
+    private IEnumerator Co_RestartMatchSearch(int restartOperation)
+    {
+        yield return new WaitForSecondsRealtime(rematchDelaySeconds);   // 서버 정리 시간 + 안내 문구 보여 주기
+        rematchInProgress = false;
+
+        // 기다리는 동안 매칭을 취소했으면 다시 시작하지 않는다.
+        if (restartOperation != currentOperationId || !isMatchSearchActive) yield break;
+        BeginMatchSearch();
+    }
+
+    private void LeaveAllMatchServers()
+    {
+        try
+        {
+            if (gameServerJoinRequested) Backend.Match.LeaveGameServer();
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("[BACKEND_MATCH] LeaveGameServer exception: " + exception.Message);
+        }
+        gameServerJoinRequested = false;
+
+        try
+        {
+            if (waitingRoomCreated) Backend.Match.LeaveMatchRoom();
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("[BACKEND_MATCH] LeaveMatchRoom exception: " + exception.Message);
+        }
+
+        try
+        {
+            if (matchServerSocketRequested || matchServerAuthenticated) Backend.Match.LeaveMatchMakingServer();
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("[BACKEND_MATCH] LeaveMatchMakingServer exception: " + exception.Message);
+        }
     }
 
     // 인스펙터의 Loading Panel(GameObject)에 끌어다 놓은 패널을 쓴다. 패널에 MatchLoadingPanel 이 없으면 자동으로 붙인다.
@@ -876,6 +1112,12 @@ public class BACKEND_MATCH : MonoBehaviour
     private IEnumerator Co_LoadMatchSceneTogether(string sceneName)
     {
         var panel = ResolveLoadingPanel();
+        if (loadingPanel != null)
+        {
+            // 직접 만든 로딩 패널이면 마지막 문구를 "전장에 들어가는 중..." 으로 통일한다. (자동 생성 화면은 한글 폰트가 없어 영어 유지)
+            panel.loadingMessage = stageEnteringText;
+            panel.waitingMessage = stageEnteringText;
+        }
         panel.Show();
 
         var net = InGameNet.Ensure();
@@ -930,6 +1172,7 @@ public class BACKEND_MATCH : MonoBehaviour
         Debug.Log("[BACKEND_MATCH] Cancellation requested by the player.");
         cancellationRequested = true;
         currentOperationId++;
+        StopStages();
         SetMatchStatus(GetModeDisplayName(selectedMode) + " 매칭 취소", "-", "매칭 취소 요청을 처리하고 있습니다.");
 
         if (matchRequestSent)
@@ -1009,9 +1252,12 @@ public class BACKEND_MATCH : MonoBehaviour
         matchRequestSent = false;
         cancellationRequested = false;
         enteringGame = false;
+        rematchInProgress = false;
+        matchSuccessAt = -1f;
         selectedMatchCard = null;
         matchedRoomInfo = null;
         matchedCardInDate = null;
+        StopStages();
         SetPlayButtonLabel("플레이");
         SetMatchPanelVisible(false);
         UpdatePlayButtonInteractable();
@@ -1023,6 +1269,19 @@ public class BACKEND_MATCH : MonoBehaviour
         isMatchSearchActive = false;
         cancellationRequested = true;
         matchRequestSent = false;
+        StopStages();
+        if (enterRoutine != null) { StopCoroutine(enterRoutine); enterRoutine = null; }
+        try
+        {
+            // 매칭 완료 후 실패했다면 인게임 서버에서도 나가야 다시 매칭할 수 있다.
+            if (gameServerJoinRequested) Backend.Match.LeaveGameServer();
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("[BACKEND_MATCH] Cleanup LeaveGameServer exception: " + exception.Message);
+        }
+        gameServerJoinRequested = false;
+        matchSuccessAt = -1f;
         try
         {
             if (waitingRoomCreated)
@@ -1050,6 +1309,8 @@ public class BACKEND_MATCH : MonoBehaviour
         waitingRoomCreationRequested = false;
         waitingRoomCreated = false;
         enteringGame = false;
+        gameStartHandled = false;
+        rematchInProgress = false;
         cancellationRequested = false;
         SetPlayButtonLabel("플레이");
         SetMatchStatus("매칭 오류", "-", userMessage + "\n" + detail);

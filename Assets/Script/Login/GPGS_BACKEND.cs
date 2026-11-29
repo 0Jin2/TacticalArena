@@ -16,7 +16,8 @@ using GooglePlayGames.BasicApi;
 //
 //  [첫 실행]   로그인 방식 선택 화면만 보여 준다. (구글 배너 없음)
 //              → 유저가 구글 버튼을 누르면 그때 Play 게임즈 시작 → 환영 배너 → 뒤끝 로그인 (처음이면 자동 회원가입)
-//              → 성공한 로그인 방식을 기기에 저장
+//              → 닉네임까지 설정이 끝나야(Tap to Start 단계) 로그인 방식을 기기에 저장
+//                (닉네임을 정하지 않고 게임을 끄면 다음 실행에 다시 로그인 방식 선택 화면부터 시작)
 //  [다음 실행]  저장된 방식이 구글이면 앱 시작과 동시에 Play 게임즈 시작 → 환영 배너 → 자동 로그인 → Tap to Start
 //  [로그아웃]   Logout() 호출 → 저장된 방식 삭제 → 다음 실행부터 다시 로그인 방식 선택 화면
 //  [데이터 삭제/재설치] 저장된 방식이 사라짐 (백업에서 제외되는 곳에 저장) → 다시 로그인 방식 선택 화면
@@ -50,6 +51,7 @@ public class GPGS_BACKEND : MonoBehaviour
     private const float ResumeKickWaitSeconds = 0.5f;  // 투명 화면을 열었다 닫은 뒤 기다리는 시간(초)
 
     private bool playGamesStartedAtLaunch = false;  // 지난번 구글 로그인 기록이 있어서 앱 시작과 동시에 Play 게임즈가 켜졌는가
+    private string pendingLoginType = "";           // 이번에 로그인한 방식 (닉네임까지 끝나면 저장한다)
     private bool playGamesKicked = false;           // 늦게 시작한 Play 게임즈에 게임 화면을 인식시켰는가
 
     private bool isBackendInitialized = false;
@@ -438,8 +440,8 @@ public class GPGS_BACKEND : MonoBehaviour
         {
             Debug.Log("뒤끝 로그인 성공");
 
-            // 로그인 방식 저장 → 다음 실행부터 앱 시작과 동시에 구글로 자동 로그인
-            SaveLastLoginType(LoginTypeGoogle);
+            // 로그인 방식은 닉네임까지 설정이 끝났을 때 저장한다. (OnBackendLoginSuccess / SetNickname)
+            pendingLoginType = LoginTypeGoogle;
 
             OnBackendLoginSuccess();
         }
@@ -456,12 +458,16 @@ public class GPGS_BACKEND : MonoBehaviour
 
         if (string.IsNullOrEmpty(nickname))
         {
+            // 닉네임이 아직 없으면 로그인이 끝난 것이 아니다.
+            // 저장된 로그인 방식을 지워 두어, 이대로 게임을 끄면 다음 실행에 로그인 방식 선택 화면부터 나오게 한다.
+            SaveLastLoginType("");
             ActivateNicknameUI(); // 닉네임 설정 UI 활성화
         }
         else
         {
             Debug.Log($"이미 설정된 닉네임: {nickname}");
             MyNickname = nickname;
+            SaveCompletedLogin();   // 닉네임까지 있음 → 로그인 완료 → 다음 실행부터 자동 로그인
             ActivateTapToPlayUI(); // "Tap to Play" UI 활성화
         }
     }
@@ -489,6 +495,7 @@ public class GPGS_BACKEND : MonoBehaviour
         {
             Debug.Log($"닉네임 설정 성공: {newNickname}");
             MyNickname = newNickname;
+            SaveCompletedLogin();   // 닉네임 설정까지 끝남 → 로그인 완료 → 다음 실행부터 자동 로그인
             nicknameUI.SetActive(false); // 닉네임 설정 UI 비활성화
             ActivateTapToPlayUI();
             ShowInfoMessage("닉네임 생성 완료");
@@ -498,6 +505,13 @@ public class GPGS_BACKEND : MonoBehaviour
             Debug.LogError($"닉네임 설정 실패: {BRO.GetErrorCode()} - {BRO.GetMessage()}");
             ShowInfoMessage("닉네임 설정 실패: " + BRO.GetMessage());
         }
+    }
+
+    // 로그인 + 닉네임까지 끝났을 때 이번 로그인 방식을 저장한다. → 다음 실행부터 이 방식으로 자동 로그인
+    private void SaveCompletedLogin()
+    {
+        if (string.IsNullOrEmpty(pendingLoginType)) return;   // 에디터 게스트 로그인 등 저장 대상이 아닌 경우
+        SaveLastLoginType(pendingLoginType);
     }
 
     private bool IsValidNickname(string nickname)
