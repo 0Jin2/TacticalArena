@@ -109,8 +109,17 @@ public class DamageNumbers : MonoBehaviour
         var canvasGo = new GameObject("DamageNumbersCanvas", typeof(Canvas), typeof(CanvasScaler));
         canvasGo.transform.SetParent(transform, false);
         canvas = canvasGo.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 30;
+        // HUD 와 같이 메인 카메라 영역 안에만 그린다.
+        // (Overlay 로 그리면 화면 비율이 16:9 가 아닐 때 카메라 밖 빈 영역에 숫자가 지워지지 않고 남는다)
+        var mainCam = Camera.main;
+        if (mainCam != null)
+        {
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = mainCam;
+            canvas.planeDistance = 100f;
+        }
+        else canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 11;       // HUD(10) 위
         var scaler = canvasGo.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
@@ -216,7 +225,8 @@ public class DamageNumbers : MonoBehaviour
         if (screen.z < 0f) { item.Text.alpha = 0f; return; }
 
         Vector2 local;
-        RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screen, null, out local);
+        var uiCam = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screen, uiCam, out local);
         // 캔버스 가운데 기준 → 왼쪽 아래 기준으로 바꾼다
         local += canvasRect.rect.size * 0.5f;
 
