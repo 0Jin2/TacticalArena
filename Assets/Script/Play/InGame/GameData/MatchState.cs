@@ -43,6 +43,7 @@ public class MatchState : MonoBehaviour, INetStateProvider
     private void Awake()
     {
         Instance = this;
+        if (GetComponent<KillAnnouncer>() == null) gameObject.AddComponent<KillAnnouncer>();
     }
 
     private void OnEnable()
