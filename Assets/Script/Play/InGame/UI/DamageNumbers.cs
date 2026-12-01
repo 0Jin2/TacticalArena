@@ -8,6 +8,7 @@ using UnityEngine.UI;
 //
 //  - CombatRouter 가 Damage 패킷을 받을 때 NotifyDamage 를 부른다.
 //    가해자가 나이고, 회복/무음 피해가 아니고, 대상이 무적이 아닐 때만 띄운다.
+//  - 같은 대상에게 mergeWindow(0.1초) 안에 들어온 피해는 숫자 하나로 합친다. (산탄총 펠릿 등)
 //  - 숫자는 대상을 따라가며 위로 떠오르다 사라진다.
 //  - 한 번에 많이 생기므로 오브젝트 풀링: 다 쓴 숫자는 지우지 않고 꺼 두었다가 다시 쓴다.
 //  - 화면 UI(Overlay Canvas)에 그리므로 카메라 줌과 상관없이 같은 크기로 보인다.
@@ -34,6 +35,10 @@ public class DamageNumbers : MonoBehaviour
     [Tooltip("숫자끼리 겹치지 않게 좌우로 흩뿌릴 폭 (화면 픽셀)")]
     public float randomX = 30f;
 
+    [Header("합산 (산탄총)")]
+    [Tooltip("같은 대상에게 이 시간(초) 안에 들어온 피해는 숫자 하나로 합쳐서 보여 준다. 0 이면 합치지 않음")]
+    public float mergeWindow = 0.1f;
+
     [Header("움직임")]
     public float lifetime = 0.8f;
     [Tooltip("살아 있는 동안 위로 떠오르는 거리 (화면 픽셀)")]
@@ -52,6 +57,8 @@ public class DamageNumbers : MonoBehaviour
         public Vector3 WorldPos;
         public float XJitter;
         public float StartTime;
+        public float MergeUntil;   // 이 시각 전에 같은 대상이 또 맞으면 이 숫자에 더한다
+        public int Amount;
         public float Scale;
         public Color Color;
     }
@@ -159,26 +166,47 @@ public class DamageNumbers : MonoBehaviour
 
     private void Spawn(IDamageTarget target, int amount)
     {
+        float now = Time.unscaledTime;
+
+        // 산탄총처럼 여러 발이 거의 동시에 맞으면 숫자를 따로 띄우지 않고 합친다.
+        for (int i = active.Count - 1; i >= 0; i--)
+        {
+            var same = active[i];
+            if (same.Target != target || now > same.MergeUntil) continue;
+            same.Amount += amount;
+            same.StartTime = now;                              // 합칠 때마다 다시 튀어 오르게
+            ApplyLook(same);
+            Place(same, 0f);
+            return;
+        }
+
         Item item;
         if (pool.Count > 0) item = pool.Pop();
         else if (active.Count < Mathf.Max(1, maxActive)) item = CreateItem();
         else { item = active[0]; active.RemoveAt(0); }        // 너무 많으면 가장 오래된 것을 재사용
 
-        bool big = amount >= bigHitThreshold;
         item.Target = target;
         item.WorldPos = target.Position;
         item.XJitter = Random.Range(-randomX, randomX);
-        item.StartTime = Time.unscaledTime;
-        item.Scale = big ? bigHitScale : 1f;
-        item.Color = big ? bigHitColor : normalColor;
-        item.Text.text = amount.ToString();
+        item.StartTime = now;
+        item.MergeUntil = now + Mathf.Max(0f, mergeWindow);
+        item.Amount = amount;
         item.Text.fontSize = fontSize;
-        item.Text.color = item.Color;
+        ApplyLook(item);
         item.Text.transform.SetAsLastSibling();                // 최신 숫자가 위에 그려지게
         item.Text.gameObject.SetActive(true);
 
         active.Add(item);
         Place(item, 0f);
+    }
+
+    private void ApplyLook(Item item)
+    {
+        bool big = item.Amount >= bigHitThreshold;
+        item.Scale = big ? bigHitScale : 1f;
+        item.Color = big ? bigHitColor : normalColor;
+        item.Text.text = item.Amount.ToString();
+        item.Text.color = item.Color;
     }
 
     private void Release(Item item)
