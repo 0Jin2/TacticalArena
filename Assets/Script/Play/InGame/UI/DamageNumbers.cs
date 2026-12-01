@@ -29,8 +29,8 @@ public class DamageNumbers : MonoBehaviour
     [Tooltip("이 값 이상이면 큰 피해 색과 크기로 표시")]
     public int bigHitThreshold = 50;
     public float bigHitScale = 1.3f;
-    [Tooltip("대상 위치에서 위로 띄울 높이 (월드 단위)")]
-    public float worldYOffset = 0.12f;
+    [Tooltip("대상 위치(발밑)에서 위로 띄울 높이 (월드 단위). 이름표가 약 0.48 높이에 있다.")]
+    public float worldYOffset = 0.6f;
     [Tooltip("숫자끼리 겹치지 않게 좌우로 흩뿌릴 폭 (화면 픽셀)")]
     public float randomX = 30f;
 
@@ -119,7 +119,9 @@ public class DamageNumbers : MonoBehaviour
             canvas.planeDistance = 100f;
         }
         else canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 11;       // HUD(10) 위
+        // 캐릭터 스프라이트가 Default 레이어에서 정렬 순서 200 까지 쓰므로, 그보다 위인 UI 레이어에 그린다.
+        canvas.sortingLayerName = "UI";
+        canvas.sortingOrder = 11;
         var scaler = canvasGo.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
