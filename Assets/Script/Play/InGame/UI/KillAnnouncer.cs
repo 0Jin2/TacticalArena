@@ -248,6 +248,8 @@ public class KillAnnouncer : MonoBehaviour
             canvas.planeDistance = 100f;
         }
         else canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        // 캐릭터 스프라이트(Default 레이어, 정렬 순서 최대 200)에 가려지지 않게 UI 레이어에 그린다.
+        canvas.sortingLayerName = "UI";
         canvas.sortingOrder = 50;
         var scaler = canvasGo.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
