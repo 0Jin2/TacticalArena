@@ -98,6 +98,7 @@ public class CombatRouter : MonoBehaviour
 
         var target = DamageRegistry.Find(owner, slot);
         if (target == null) return;
+        DamageNumbers.NotifyDamage(target, info);       // 내가 준 피해 숫자 (피해 적용 전 상태로 판단)
         target.ReceiveDamage(info);
     }
 
