@@ -1,4 +1,4 @@
-using System.Collections;
+ï»¿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -7,35 +7,54 @@ using TMPro;
 
 public class Login_Lobby : MonoBehaviour
 {
-    public GameObject loadingScreen;  // ·Îµù È­¸é UI ¿ÀºêÁ§Æ®
-    public TextMeshProUGUI loadingMessage;  // TextMeshPro UI ÄÄÆ÷³ÍÆ®
-    public string[] randomMessages;  // ·Îµù Áß Ãâ·ÂÇÒ ¸Ş½ÃÁö ¸®½ºÆ®
+    public GameObject loadingScreen;  // ë¡œë”© í™”ë©´ UI ì˜¤ë¸Œì íŠ¸
+    public TextMeshProUGUI loadingMessage;  // TextMeshPro UI ì»´í¬ë„ŒíŠ¸
+    public string[] randomMessages;  // ë¡œë”© ì¤‘ ì¶œë ¥í•  ë©”ì‹œì§€ ë¦¬ìŠ¤íŠ¸
 
     private bool isLoading = false;
 
     void Update()
     {
-        // ¸¶¿ì½º ¿ŞÂÊ Å¬¸¯ °¨Áö
+        // ë§ˆìš°ìŠ¤ ì™¼ìª½ í´ë¦­ ê°ì§€
         if (Input.GetMouseButtonDown(0) && !isLoading)
         {
+            // ì ê²€/ë²„ì „ ì•Œë¦¼ íŒì—…ì´ ë–  ìˆìœ¼ë©´ í„°ì¹˜ë¥¼ ë¬´ì‹œ
+            ServerStatusGuard guard = ServerStatusGuard.Instance;
+            if (guard != null && guard.IsBlocking) return;
+
             isLoading = true;
-            StartLoadingScene("LobbyPage"); // ·ÎµåÇÒ ¾À ÀÌ¸§
+
+            if (guard == null)
+            {
+                StartLoadingScene("LobbyPage"); // ë¡œë“œí•  ì”¬ ì´ë¦„
+                return;
+            }
+
+            // ë¡œë¹„ë¡œ ê°€ê¸° ì „ì— ì„œë²„ ì ê²€ / ë²„ì „ í™•ì¸
+            guard.CheckBeforeEnter(canEnter =>
+            {
+                if (canEnter)
+                {
+                    StartLoadingScene("LobbyPage"); // ë¡œë“œí•  ì”¬ ì´ë¦„
+                }
+                // canEnter == false ì´ë©´ ì•Œë¦¼ íŒì—…ì´ ë–  ìˆìœ¼ë¯€ë¡œ ë¡œë¹„ë¡œ ì´ë™í•˜ì§€ ì•ŠìŒ
+            });
         }
     }
 
     public void StartLoadingScene(string sceneName)
     {
-        loadingScreen.SetActive(true); // ·Îµù È­¸é È°¼ºÈ­
-        StartCoroutine(ShowRandomLoadingMessages()); // ·£´ı ¸Ş½ÃÁö Ãâ·Â
-        StartCoroutine(LoadSceneAsync(sceneName)); // ¾À ·Îµå ½ÃÀÛ
+        loadingScreen.SetActive(true); // ë¡œë”© í™”ë©´ í™œì„±í™”
+        StartCoroutine(ShowRandomLoadingMessages()); // ëœë¤ ë©”ì‹œì§€ ì¶œë ¥
+        StartCoroutine(LoadSceneAsync(sceneName)); // ì”¬ ë¡œë“œ ì‹œì‘
     }
 
     private IEnumerator LoadSceneAsync(string sceneName)
     {
         AsyncOperation operation = SceneManager.LoadSceneAsync(sceneName);
-        operation.allowSceneActivation = false; // ·Îµù ¿Ï·á ÈÄ ¼öµ¿ ÀüÈ¯
+        operation.allowSceneActivation = false; // ë¡œë”© ì™„ë£Œ í›„ ìˆ˜ë™ ì „í™˜
 
-        float minDisplayTime = 3f; // ÃÖ¼Ò À¯Áö ½Ã°£
+        float minDisplayTime = 3f; // ìµœì†Œ ìœ ì§€ ì‹œê°„
         float elapsed = 0f;
 
         while (!operation.isDone)
@@ -44,25 +63,25 @@ public class Login_Lobby : MonoBehaviour
 
             if (operation.progress >= 0.9f && elapsed >= minDisplayTime)
             {
-                Debug.Log("·Îµù ¿Ï·á ¹× ÃÖ¼Ò Ç¥½Ã ½Ã°£ ÃæÁ·");
-                operation.allowSceneActivation = true; // ¾À ÀüÈ¯ Çã¿ë
+                Debug.Log("ë¡œë”© ì™„ë£Œ ë° ìµœì†Œ í‘œì‹œ ì‹œê°„ ì¶©ì¡±");
+                operation.allowSceneActivation = true; // ì”¬ ì „í™˜ í—ˆìš©
             }
 
-            yield return null; // ´ÙÀ½ ÇÁ·¹ÀÓ±îÁö ´ë±â
+            yield return null; // ë‹¤ìŒ í”„ë ˆì„ê¹Œì§€ ëŒ€ê¸°
         }
 
-        loadingScreen.SetActive(false); // ·Îµù È­¸é ºñÈ°¼ºÈ­ (ÇÊ¿ä½Ã)
+        loadingScreen.SetActive(false); // ë¡œë”© í™”ë©´ ë¹„í™œì„±í™” (í•„ìš”ì‹œ)
     }
 
     private IEnumerator ShowRandomLoadingMessages()
     {
         while (true)
         {
-            // ·£´ı ¸Ş½ÃÁö ¼±ÅÃ
+            // ëœë¤ ë©”ì‹œì§€ ì„ íƒ
             string randomMessage = randomMessages[Random.Range(0, randomMessages.Length)];
-            loadingMessage.text = randomMessage; // ¸Ş½ÃÁö Ãâ·Â
+            loadingMessage.text = randomMessage; // ë©”ì‹œì§€ ì¶œë ¥
 
-            yield return new WaitForSeconds(2f); // ¸Ş½ÃÁö º¯°æ °£°İ (2ÃÊ)
+            yield return new WaitForSeconds(2f); // ë©”ì‹œì§€ ë³€ê²½ ê°„ê²© (2ì´ˆ)
         }
     }
 }

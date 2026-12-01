@@ -359,17 +359,20 @@ public class GPGS_BACKEND : MonoBehaviour
     // 뒤끝 콘솔에서 유저를 삭제하면 로컬에 저장된 게스트 정보만 남아
     // GuestLogin 이 401(bad customId)로 계속 실패한다.
     // 이 경우 로컬 게스트 정보를 지우고 다시 GuestLogin 하면 신규 가입이 진행된다.
+    // ※ 서버 점검 중에도 401(BadUnauthorizedException)이 오므로,
+    //    "계정이 없다"는 것이 확실할 때만 로컬 게스트 정보를 지운다. (점검 때문에 계정이 바뀌는 버그 방지)
     private static BackendReturnObject GuestLoginWithRecovery()
     {
         var bro = Backend.BMember.GuestLogin(EditorGuestEtc);
 
         if (bro.IsSuccess())
         {
-            // 로그인은 됐지만 유저 정보 조회가 안 되면 서버에 없는 계정으로 판단
-            if (Backend.BMember.GetUserInfo().IsSuccess())
+            // 로그인은 됐지만 유저 정보 조회가 "계정 없음"으로 실패하면 서버에 없는 계정으로 판단
+            var userInfoBro = Backend.BMember.GetUserInfo();
+            if (userInfoBro.IsSuccess() || !IsStaleGuestError(userInfoBro))
                 return bro;
 
-            Debug.LogWarning("[에디터] 유저 정보 조회 실패 → 로컬 게스트 정보 삭제 후 재가입");
+            Debug.LogWarning($"[에디터] 유저 정보 조회 실패({userInfoBro.GetErrorCode()} - {userInfoBro.GetMessage()}) → 로컬 게스트 정보 삭제 후 재가입");
         }
         else if (IsStaleGuestError(bro))
         {
@@ -377,7 +380,7 @@ public class GPGS_BACKEND : MonoBehaviour
         }
         else
         {
-            // 차단/네트워크 오류 등은 로컬 계정을 지우지 않고 그대로 반환
+            // 점검/차단/네트워크 오류 등은 로컬 계정을 지우지 않고 그대로 반환
             return bro;
         }
 
@@ -386,10 +389,21 @@ public class GPGS_BACKEND : MonoBehaviour
     }
 
     // 서버에서 삭제됐거나 탈퇴 처리된 게스트 계정인지 판별
+    // - 서버 점검 중 에러(401 BadUnauthorizedException + maintenance)는 계정 문제가 아니므로 제외
+    // - 401 에러는 메시지에 "customId"가 있을 때(서버에 없는 계정)만 계정 없음으로 판단
     private static bool IsStaleGuestError(BackendReturnObject bro)
     {
-        string code = bro.GetErrorCode();
-        return code == "BadUnauthorizedException" || code == "GoneResourceException";
+        string code = bro.GetErrorCode() ?? string.Empty;
+        string message = bro.GetMessage() ?? string.Empty;
+
+        if (message.IndexOf("maintenance", System.StringComparison.OrdinalIgnoreCase) >= 0)
+            return false;
+
+        if (code == "GoneResourceException")
+            return true;
+
+        return code == "BadUnauthorizedException" &&
+               message.IndexOf("customId", System.StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     // 에디터에서 로그인 씬을 거치지 않고 바로 Play할 때 뒤끝 초기화 + 게스트 로그인을 자동 처리

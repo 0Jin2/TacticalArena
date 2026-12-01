@@ -12423,7 +12423,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6f09b8ad53ab7e649a7f4ce28df46df0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::MatchFlow
-  config: {fileID: 11400000, guid: 8774ba20804134b458c3019b3ab678c0, type: 2}
+  config: {fileID: 11400000, guid: b9c48cb01720800e4ca82984fcb042d9, type: 2}
   allowOfflineTest: 1
   showDebugOverlay: 0
   teamDuplicateRule: 0
