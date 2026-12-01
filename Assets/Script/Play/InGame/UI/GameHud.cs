@@ -168,6 +168,25 @@ public class GameHud : MonoBehaviour
         if (reconnectBanner != null) reconnectBanner.SetActive(false);
 
         BindButtons();
+        MoveHudToUiSortingLayer();
+    }
+
+    /// <summary>
+    /// HUD 캔버스를 UI 정렬 레이어로 올린다.
+    /// 캐릭터 스프라이트·머리 위 체력바도 Default 레이어라서, Default 순서 10 인 HUD 가
+    /// 캐릭터 팔/무기(순서 19~25)나 이펙트(200)에 가려지던 문제를 막는다. (조작 버튼, 부활 문구 등)
+    /// </summary>
+    private void MoveHudToUiSortingLayer()
+    {
+        const string uiLayer = "UI";
+        var canvas = GetComponentInParent<Canvas>();
+        if (canvas == null) return;
+        var root = canvas.rootCanvas;
+        root.sortingLayerName = uiLayer;
+
+        // 따로 정렬 순서를 쓰는 하위 캔버스도 같은 레이어로 (순서 값은 그대로)
+        foreach (var c in root.GetComponentsInChildren<Canvas>(true))
+            if (c != root && c.overrideSorting) c.sortingLayerName = uiLayer;
     }
 
     private void Start()
