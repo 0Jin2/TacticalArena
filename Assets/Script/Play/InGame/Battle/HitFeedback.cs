@@ -8,7 +8,7 @@ using UnityEngine.Audio;
 //
 //  1) 명중 사운드 : 내 총알/스킬이 적 캐릭터를 맞히면 "딱" 소리 (NetProjectile 이 NotifyLocalHit 호출)
 //                   패킷 왕복을 기다리지 않고 판정 순간 바로 재생한다.
-//  2) 화면 흔들림 : 내 캐릭터가 shakeWindow(0.3초) 안에 shakeDamageThreshold(100) 이상 피해를 받으면
+//  2) 화면 흔들림 : 내 캐릭터가 shakeWindow(0.3초) 안에 shakeDamageThreshold(기준 100, 시연용 10) 이상 피해를 받으면
 //                   Cinemachine Impulse 로 카메라를 흔든다.
 //
 //  PlayerSpawner 가 자동으로 붙여 주므로 씬에 직접 배치하지 않아도 된다.
@@ -33,7 +33,8 @@ public class HitFeedback : MonoBehaviour
 
     [Header("화면 흔들림")]
     public float shakeWindow = 0.3f;
-    public int shakeDamageThreshold = 100;
+    [Tooltip("로드맵 기준값은 100. 팀장 시연용으로 지금은 10 (한 대만 맞아도 흔들림)")]
+    public int shakeDamageThreshold = 10;
     [Tooltip("흔들림 세기 (월드 단위). 게임 중 카메라 Orthographic Size 가 1 이라 0.1 이면 화면 높이의 약 5%")]
     public float shakeForce = 0.12f;
     public float shakeDuration = 0.3f;
