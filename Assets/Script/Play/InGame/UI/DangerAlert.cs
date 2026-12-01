@@ -242,8 +242,17 @@ public class DangerAlert : MonoBehaviour
         // GameHud 는 다른 Canvas 안에 있으므로, 그 아래에 두지 않고 씬 최상위에 따로 만든다.
         var canvasGo = new GameObject("DangerAlertCanvas", typeof(Canvas), typeof(CanvasScaler));
         canvas = canvasGo.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = 40;
+        // HUD 와 같이 메인 카메라 영역 안에만 그린다.
+        // (Overlay 로 그리면 화면 비율이 16:9 가 아닐 때 카메라 밖 빈 영역에 빨간색이 지워지지 않고 쌓인다)
+        var cam = Camera.main;
+        if (cam != null)
+        {
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = cam;
+            canvas.planeDistance = 100f;
+        }
+        else canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 9;        // HUD(10) 아래: 테두리가 조작 버튼을 가리지 않게
         var scaler = canvasGo.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920f, 1080f);
