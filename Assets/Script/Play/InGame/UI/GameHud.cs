@@ -151,6 +151,7 @@ public class GameHud : MonoBehaviour
     private void Awake()
     {
         Instance = this;
+        if (GetComponent<DangerAlert>() == null) gameObject.AddComponent<DangerAlert>();
 
         HideAllModeUI();
         HideGameplayUI();
