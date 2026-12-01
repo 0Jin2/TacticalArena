@@ -56,6 +56,7 @@ public class PlayerSpawner : MonoBehaviour, INetStateProvider
     {
         Instance = this;
         if (GetComponent<CombatRouter>() == null) gameObject.AddComponent<CombatRouter>();
+        if (GetComponent<HitFeedback>() == null) gameObject.AddComponent<HitFeedback>();
     }
 
     private void OnEnable()
