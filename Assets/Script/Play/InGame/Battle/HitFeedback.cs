@@ -34,9 +34,9 @@ public class HitFeedback : MonoBehaviour
     [Header("화면 흔들림")]
     public float shakeWindow = 0.3f;
     public int shakeDamageThreshold = 100;
-    [Tooltip("흔들림 세기 (월드 단위). 카메라 줌이 작으므로 작은 값이 적당하다.")]
-    public float shakeForce = 0.05f;
-    public float shakeDuration = 0.2f;
+    [Tooltip("흔들림 세기 (월드 단위). 게임 중 카메라 Orthographic Size 가 1 이라 0.1 이면 화면 높이의 약 5%")]
+    public float shakeForce = 0.12f;
+    public float shakeDuration = 0.3f;
 
     private AudioSource source;
     private float lastHitConfirmTime = -999f;
