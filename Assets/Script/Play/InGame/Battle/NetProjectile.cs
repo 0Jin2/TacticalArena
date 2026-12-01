@@ -205,6 +205,7 @@ public class NetProjectile : MonoBehaviour
 
     private void DealDamage(IDamageTarget target, Collider2D other)
     {
+        HitFeedback.NotifyLocalHit(target, OwnerSession);
         DamageRegistry.Send(target, OwnerSession, damage, DamageFlags.None, killCause);
 
         if (applyKnockback && target.Kind == DamageTargetKind.Player)
