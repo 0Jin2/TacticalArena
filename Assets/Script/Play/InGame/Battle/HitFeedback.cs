@@ -58,10 +58,20 @@ public class HitFeedback : MonoBehaviour
         source.spatialBlend = 0f;
         if (hitConfirmClip == null) hitConfirmClip = CreateDefaultTick();
 
+        // 코드로 AddComponent 하면 인스펙터에서 붙일 때의 기본값(Reset)이 적용되지 않는다.
+        // 그대로 두면 ImpulseType 이 신호 없는 Legacy 라서 아무 흔들림도 생기지 않으므로 직접 채운다.
         impulse = gameObject.AddComponent<CinemachineImpulseSource>();
-        impulse.ImpulseDefinition.ImpulseChannel = 1;
-        impulse.ImpulseDefinition.ImpulseShape = CinemachineImpulseDefinition.ImpulseShapes.Rumble;
-        impulse.ImpulseDefinition.ImpulseDuration = shakeDuration;
+        impulse.ImpulseDefinition = new CinemachineImpulseDefinition
+        {
+            ImpulseChannel = 1,
+            ImpulseType = CinemachineImpulseDefinition.ImpulseTypes.Uniform,   // 거리와 상관없이 같은 세기
+            ImpulseShape = CinemachineImpulseDefinition.ImpulseShapes.Rumble,
+            CustomImpulseShape = new AnimationCurve(),
+            ImpulseDuration = shakeDuration,
+            DissipationDistance = 100f,
+            DissipationRate = 0.25f,
+            PropagationSpeed = 343f,
+        };
         impulse.DefaultVelocity = Vector3.one;
     }
 
@@ -124,10 +134,20 @@ public class HitFeedback : MonoBehaviour
         var listener = cam.GetComponent<CinemachineImpulseListener>();
         if (listener == null)
         {
+            // 이것도 Reset 기본값이 적용되지 않으므로 인스펙터 기본값과 같게 채운다.
             listener = cam.gameObject.AddComponent<CinemachineImpulseListener>();
+            listener.ApplyAfter = CinemachineCore.Stage.Noise;
             listener.ChannelMask = 1;
             listener.Gain = 1f;
             listener.Use2DDistance = true;
+            listener.UseCameraSpace = true;
+            listener.SignalCombinationMode = CinemachineImpulseListener.SignalCombinationModes.Additive;
+            listener.ReactionSettings = new CinemachineImpulseListener.ImpulseReaction
+            {
+                AmplitudeGain = 1f,
+                FrequencyGain = 1f,
+                Duration = 1f,
+            };
         }
     }
 
