@@ -191,6 +191,17 @@ public class GameHud : MonoBehaviour
         Layout.Register(HudLayout.Skill, skillButton);
         Layout.Register(HudLayout.Bomb, bombInteractButton);
         Layout.Apply();
+
+        var stick = GetJoystick();
+        if (stick != null) FloatingJoystickZone.Create(stick, Layout);   // 조이스틱 방식 "유동"
+    }
+
+    /// <summary>이 모드에서 쓰는 조작 UI 인가 (버튼 배치 편집에 보일지)</summary>
+    public bool IsControlUsed(string key)
+    {
+        if (key == HudLayout.Skill) return flow == null || flow.Config == null || flow.Config.skillsEnabled;
+        if (key == HudLayout.Bomb) return BombMode.Instance != null;
+        return true;
     }
 
     /// <summary>

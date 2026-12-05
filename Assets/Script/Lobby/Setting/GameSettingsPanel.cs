@@ -186,6 +186,13 @@ public class GameSettingsPanel : MonoBehaviour
         ToggleRow("왼손 모드", d => d.leftHanded, (d, v) => d.leftHanded = v);
         ToggleRow("색약 모드", d => d.colorBlind, (d, v) => d.colorBlind = v);
         ChoiceRow("조작 UI 크기", GameSettings.UiScaleNames, d => d.uiScaleLevel, (d, v) => d.uiScaleLevel = v);
+
+        Section("조작");
+        ChoiceRow("조이스틱 방식", GameSettings.JoystickTypeNames, d => d.joystickType, (d, v) => d.joystickType = v);
+        ChoiceRow("조이스틱 크기", GameSettings.JoystickSizeNames, d => d.joystickSizeLevel, (d, v) => d.joystickSizeLevel = v);
+        ChoiceRow("조이스틱 감도", GameSettings.JoystickSensitivityNames, d => d.joystickSensitivity, (d, v) => d.joystickSensitivity = v);
+        ActionRow("버튼 배치 편집", "편집", () => { Close(); HudLayoutEditor.Open(); },
+            () => HudLayoutEditor.CanOpen, "버튼 배치 편집 (게임 중에만)");
     }
 
     #endregion
@@ -314,13 +321,22 @@ public class GameSettingsPanel : MonoBehaviour
         });
     }
 
-    /// <summary>오른쪽에 버튼 하나 (화면 이동 등)</summary>
-    private void ActionRow(string label, string buttonLabel, Action onClick)
+    /// <summary>오른쪽에 버튼 하나 (화면 이동 등). enabledWhen 이 false 면 버튼을 막고 disabledLabel 을 보여 준다.</summary>
+    private void ActionRow(string label, string buttonLabel, Action onClick, Func<bool> enabledWhen = null, string disabledLabel = null)
     {
         TextMeshProUGUI labelText;
         var controls = Row(label, out labelText);
         TextMeshProUGUI t;
-        SettingsUi.Button(controls, buttonLabel, new Vector2(220f, 72f), SettingsUi.ButtonColor, onClick, out t);
+        var btn = SettingsUi.Button(controls, buttonLabel, new Vector2(220f, 72f), SettingsUi.ButtonColor, onClick, out t);
+
+        if (enabledWhen == null) return;
+        refreshers.Add(() =>
+        {
+            bool enabled = enabledWhen();
+            btn.interactable = enabled;
+            labelText.text = enabled || string.IsNullOrEmpty(disabledLabel) ? label : disabledLabel;
+            labelText.color = enabled ? Color.white : SettingsUi.DisabledText;
+        });
     }
 
     #endregion

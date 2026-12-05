@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BackEnd;
 using UnityEngine;
 
@@ -13,6 +14,15 @@ using UnityEngine;
 //
 //   FPS / 배경음·효과음 볼륨은 기존 SettingsManager 가 그대로 담당한다.
 // ─────────────────────────────────────────────────────────────────────────────
+
+/// <summary>버튼 배치 편집으로 옮긴 조작 UI 한 개의 위치 (기본 배치 기준, 오른손·UI 크기 100% 기준 좌표)</summary>
+[Serializable]
+public class HudSlot
+{
+    public string key;
+    public float x;
+    public float y;
+}
 
 [Serializable]
 public class GameSettingsData
@@ -39,6 +49,12 @@ public class GameSettingsData
     public bool leftHanded = false;         // 왼손 모드: 조이스틱과 버튼 좌우 바꾸기
     public bool colorBlind = false;         // 색약 모드: 팀 색을 색약용 색으로 (TeamColorSettings)
     public int uiScaleLevel = 2;            // 조작 UI 크기 (UiScaleNames 순서, 2 = 100%)
+
+    // 조작
+    public int joystickType = 0;            // 0 고정 / 1 유동 (누른 자리에 조이스틱이 나타남)
+    public int joystickSizeLevel = 2;       // 조이스틱 크기 (JoystickSizeNames 순서, 2 = 100%)
+    public int joystickSensitivity = 1;     // 0 낮음 / 1 보통 / 2 높음 / 3 매우 높음
+    public List<HudSlot> hudLayout = new List<HudSlot>();   // 버튼 배치 편집 결과 (없으면 기본 배치)
 }
 
 public static class GameSettings
@@ -51,6 +67,10 @@ public static class GameSettings
     public static readonly string[] ShakeLevelNames = { "약하게", "보통", "강하게" };
     public static readonly string[] UiScaleNames = { "80%", "90%", "100%", "110%", "120%" };
     private static readonly float[] UiScaleValues = { 0.8f, 0.9f, 1f, 1.1f, 1.2f };
+    public static readonly string[] JoystickTypeNames = { "고정", "유동" };
+    public static readonly string[] JoystickSizeNames = { "80%", "90%", "100%", "115%", "130%" };
+    private static readonly float[] JoystickSizeValues = { 0.8f, 0.9f, 1f, 1.15f, 1.3f };
+    public static readonly string[] JoystickSensitivityNames = { "낮음", "보통", "높음", "매우 높음" };
     private static readonly float[] ShakeLevelScale = { 0.5f, 1f, 1.6f };
     // QualitySettings 에서 찾을 품질 단계 이름 (없으면 순서대로 비슷한 단계를 고른다)
     private static readonly string[] QualityLevelKeys = { "Low", "Medium", "High" };
@@ -199,6 +219,30 @@ public static class GameSettings
     /// <summary>조작 UI 크기 배율 (1 = 100%)</summary>
     public static float UiScale { get { return UiScaleValues[Data.uiScaleLevel]; } }
 
+    /// <summary>조이스틱 크기 배율 (1 = 100%)</summary>
+    public static float JoystickSize { get { return JoystickSizeValues[Data.joystickSizeLevel]; } }
+
+    /// <summary>
+    /// 조이스틱 입력(-1~1)을 감도에 맞게 바꾼다.
+    /// 낮음: 가운데 근처를 더 섬세하게 (끝까지 밀면 최고 속도는 같음) / 높음: 조금만 밀어도 최고 속도에 가깝게
+    /// </summary>
+    public static Vector2 ApplyJoystickSensitivity(Vector2 move)
+    {
+        switch (Data.joystickSensitivity)
+        {
+            case 0: return new Vector2(Curve(move.x, 1.6f, 1f), Curve(move.y, 1.6f, 1f));
+            case 2: return new Vector2(Curve(move.x, 1f, 1.4f), Curve(move.y, 1f, 1.4f));
+            case 3: return new Vector2(Curve(move.x, 1f, 1.8f), Curve(move.y, 1f, 1.8f));
+            default: return move;
+        }
+    }
+
+    private static float Curve(float v, float power, float gain)
+    {
+        float a = Mathf.Min(1f, Mathf.Pow(Mathf.Abs(v), power) * gain);
+        return Mathf.Sign(v) * a;
+    }
+
     /// <summary>진동 설정이 켜져 있을 때만 진동 (모바일)</summary>
     public static void Vibrate()
     {
@@ -213,6 +257,10 @@ public static class GameSettings
         d.graphicsQuality = Mathf.Clamp(d.graphicsQuality, 0, GraphicsQualityNames.Length - 1);
         d.shakeLevel = Mathf.Clamp(d.shakeLevel, 0, ShakeLevelNames.Length - 1);
         d.uiScaleLevel = Mathf.Clamp(d.uiScaleLevel, 0, UiScaleNames.Length - 1);
+        d.joystickType = Mathf.Clamp(d.joystickType, 0, JoystickTypeNames.Length - 1);
+        d.joystickSizeLevel = Mathf.Clamp(d.joystickSizeLevel, 0, JoystickSizeNames.Length - 1);
+        d.joystickSensitivity = Mathf.Clamp(d.joystickSensitivity, 0, JoystickSensitivityNames.Length - 1);
+        if (d.hudLayout == null) d.hudLayout = new List<HudSlot>();
         d.hitSoundVolume = Mathf.Clamp01(d.hitSoundVolume);
         d.killSoundVolume = Mathf.Clamp01(d.killSoundVolume);
     }
