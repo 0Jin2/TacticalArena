@@ -130,6 +130,10 @@ public class NetConnectionManager : MonoBehaviour
     private double lastReconnectFinishedAt;
     private readonly Dictionary<uint, double> lastSnapshotSentAt = new Dictionary<uint, double>();
 
+    /// <summary>마지막 연결 확인(Ping) 왕복 시간(ms). 아직 없으면 -1. 설정의 핑 표시에 쓴다.</summary>
+    public static int LastPingMs = -1;
+    private const float PingDisplayInterval = 2f;   // 핑 표시를 켜면 이 간격(초)으로 더 자주 잰다
+
     // 연결 확인
     private bool probePending;
     private bool probeEchoed;
@@ -157,6 +161,7 @@ public class NetConnectionManager : MonoBehaviour
 
     private void OnDestroy()
     {
+        LastPingMs = -1;
         if (net != null)
         {
             net.Unsubscribe(NetPacketType.Ping, OnPing);
@@ -301,7 +306,9 @@ public class NetConnectionManager : MonoBehaviour
         probePending = false;
         probeEchoed = true;
         probeFailCount = 0;
-        nextKeepAliveAt = NetClock.Now + livenessInterval;
+        LastPingMs = Mathf.Max(0, Mathf.RoundToInt((float)((NetClock.Now - probeSentAt) * 1000.0)));
+        float interval = GameSettings.Data.showPing ? Mathf.Min(livenessInterval, PingDisplayInterval) : livenessInterval;
+        nextKeepAliveAt = NetClock.Now + interval;
     }
 
     /// <summary>모바일: 백그라운드에서 돌아오면 소켓이 죽었을 수 있으므로 바로 확인한다.</summary>

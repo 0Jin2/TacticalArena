@@ -6,7 +6,7 @@ using UnityEngine.Audio;
 // ─────────────────────────────────────────────────────────────────────────────
 // PlayerCombat : 기본 공격(발사) / 탄창 / 재장전
 //
-//  - 내 캐릭터: 공격 버튼을 누르고 있으면 attackCooldown 마다 발사. 탄이 0이면 자동 재장전.
+//  - 내 캐릭터: 공격 버튼을 누르고 있으면 attackCooldown 마다 발사. 탄이 0이면 자동 재장전 (설정에서 끌 수 있음).
 //  - 발사하면 Fire 패킷을 보내고, 나는 즉시 총알을 만든다. (남의 기기는 패킷을 받아 같은 총알을 만든다)
 //  - 수치는 CharacterStatData: attackCooldown / magazineSize / reloadTime / pelletCount / spreadAngle
 //
@@ -129,7 +129,7 @@ public class PlayerCombat : MonoBehaviour
         if (entity.Health != null && entity.Health.IsDead) return false;
         if (IsReloading || BlockedBySkill) return false;
 
-        if (Ammo <= 0) { TryReload(); return false; }
+        if (Ammo <= 0) { if (GameSettings.Data.autoReload) TryReload(); return false; }   // 자동 재장전 끔: 재장전 버튼으로만
         if (Time.time < nextAttackTime) return false;
 
         nextAttackTime = Time.time + AttackCooldown;
@@ -139,7 +139,7 @@ public class PlayerCombat : MonoBehaviour
         if (fireRoutine != null) StopCoroutine(fireRoutine);
         fireRoutine = StartCoroutine(Co_Fire());
 
-        if (Ammo == 0) TryReload();
+        if (Ammo == 0 && GameSettings.Data.autoReload) TryReload();
         return true;
     }
 

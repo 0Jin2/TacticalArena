@@ -184,7 +184,8 @@ public class KillAnnouncer : MonoBehaviour
             if (group == null && PlayerEntity.Local != null && PlayerEntity.Local.Health != null)
                 group = PlayerEntity.Local.Health.hitMixer;
             source.outputAudioMixerGroup = group;
-            source.PlayOneShot(clip, volume);
+            float v = volume * GameSettings.Data.killSoundVolume;
+            if (v > 0f) source.PlayOneShot(clip, v);
         }
 
         if (string.IsNullOrEmpty(text)) return;

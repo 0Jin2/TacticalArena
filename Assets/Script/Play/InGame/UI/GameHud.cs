@@ -53,6 +53,8 @@ public class GameHud : MonoBehaviour
 
     [Header("스코어 및 프로필 UI")]
     public GameObject settingsButton;               // 설정 버튼 (게임 중 표시)
+    [Tooltip("상세 설정 창(GameSettingsPanel)을 여는 버튼. 비워 두면 설정 버튼 왼쪽에 '설정' 글자 버튼을 만든다.")]
+    public GameObject gameSettingsButton;           // 상세 설정 버튼 (게임 중 표시)
     public GameObject myStatusParent;               // 본인 상태 UI가 붙을 부모
     public GameObject myStatusItemPrefab;           // MyStatusItem 프리팹
     public GameObject scoreUI;                      // 상단 점수판 묶음
@@ -156,6 +158,7 @@ public class GameHud : MonoBehaviour
         HideAllModeUI();
         HideGameplayUI();
         if (settingsButton != null) settingsButton.SetActive(false);
+        SetupGameSettingsButton();
         if (myStatusParent != null) myStatusParent.SetActive(false);
         if (resultPanel != null) resultPanel.SetActive(false);
         if (myTeamWinImage != null) myTeamWinImage.SetActive(false);
@@ -253,6 +256,36 @@ public class GameHud : MonoBehaviour
         {
             if (BombMode.Instance != null) BombMode.Instance.ToggleInteract();
         });
+    }
+
+    /// <summary>상세 설정 버튼: 지정된 게 없으면 설정 버튼 왼쪽에 만든다.</summary>
+    private void SetupGameSettingsButton()
+    {
+        if (gameSettingsButton == null && settingsButton != null)
+        {
+            var settingsRect = settingsButton.transform as RectTransform;
+            if (settingsRect != null)
+            {
+                var btn = GameSettingsPanel.CreateOpenButton(settingsRect.parent, "설정", new Vector2(150f, 80f), settingsRect.pivot, Vector2.zero);
+                var rect = (RectTransform)btn.transform;
+                rect.anchorMin = settingsRect.anchorMin;
+                rect.anchorMax = settingsRect.anchorMax;
+                rect.pivot = settingsRect.pivot;
+                // 설정 버튼의 왼쪽 옆, 세로 가운데를 맞춘다.
+                float gap = 16f;
+                float x = settingsRect.anchoredPosition.x - settingsRect.pivot.x * settingsRect.rect.width - gap - (1f - rect.pivot.x) * rect.sizeDelta.x;
+                float centerY = settingsRect.anchoredPosition.y + (0.5f - settingsRect.pivot.y) * settingsRect.rect.height;
+                float y = centerY - (0.5f - rect.pivot.y) * rect.sizeDelta.y;
+                rect.anchoredPosition = new Vector2(x, y);
+                gameSettingsButton = btn.gameObject;
+            }
+        }
+        else if (gameSettingsButton != null)
+        {
+            BindClick(gameSettingsButton, GameSettingsPanel.Open);
+        }
+
+        if (gameSettingsButton != null) gameSettingsButton.SetActive(false);
     }
 
     /// <summary>Button 이 있으면 onClick, 없으면 터치 즉시(HoldButton.Pressed)로 연결</summary>
@@ -537,6 +570,7 @@ public class GameHud : MonoBehaviour
         SetActive(attackButton, true);
         SetActive(reloadButton, true);
         SetActive(settingsButton, true);
+        SetActive(gameSettingsButton, true);
         SetActive(myStatusParent, true);
 
         // 스킬 버튼: 이 모드에서 스킬이 꺼져 있으면(FALL) 숨김

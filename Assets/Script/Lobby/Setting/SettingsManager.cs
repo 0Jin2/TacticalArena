@@ -23,6 +23,10 @@ public class SettingsManager : MonoBehaviour
     [Header("저장 버튼")]
     public Button saveButton;
 
+    [Header("상세 설정 (GameSettingsPanel)")]
+    [Tooltip("상세 설정 창을 여는 버튼. 비워 두면 저장 버튼을 복제해 왼쪽에 '상세 설정' 버튼을 만든다.")]
+    public Button detailSettingsButton;
+
     // 플레이어프랩스 키
     private const string PREF_FPS = "SETTINGS_FPS";
     private const string PREF_BGM = "SETTINGS_BGM";
@@ -37,6 +41,8 @@ public class SettingsManager : MonoBehaviour
         // 저장 버튼 안전 바인딩
         if (saveButton != null)
             saveButton.onClick.AddListener(OnSaveButtonClicked);
+
+        SetupDetailSettingsButton();
 
         // ✅ 슬라이더 값 바뀔 때마다 실시간 적용
         if (sliderBGM != null) sliderBGM.onValueChanged.AddListener(val => ApplySettings());
@@ -102,6 +108,9 @@ public class SettingsManager : MonoBehaviour
                 float bgm = row.ContainsKey("bgmVolume") ? float.Parse(row["bgmVolume"].ToString()) : 1.0f;
                 float sfx = row.ContainsKey("sfxVolume") ? float.Parse(row["sfxVolume"].ToString()) : 1.0f;
                 float master = row.ContainsKey("masterVolume") ? float.Parse(row["masterVolume"].ToString()) : 1.0f;
+
+                // 상세 설정 (자동 재장전·진동 등)
+                if (row.ContainsKey(GameSettings.SERVER_COLUMN)) GameSettings.LoadFromJson(row[GameSettings.SERVER_COLUMN].ToString());
                 SetSliderValue(sliderBGM, bgm);
                 SetSliderValue(sliderSFX, sfx);
                 SetSliderValue(sliderMaster, master);
@@ -215,6 +224,29 @@ public class SettingsManager : MonoBehaviour
         PlayerPrefs.SetFloat(PREF_SFX, sfx);
         PlayerPrefs.SetFloat(PREF_MASTER, master);
         PlayerPrefs.Save();
+    }
+
+    /// <summary>상세 설정 창 여는 버튼 연결 (없으면 저장 버튼을 복제해 만든다)</summary>
+    void SetupDetailSettingsButton()
+    {
+        if (detailSettingsButton == null && saveButton != null)
+        {
+            detailSettingsButton = Instantiate(saveButton, saveButton.transform.parent);
+            detailSettingsButton.name = "DetailSettingsButton";
+            detailSettingsButton.onClick = new Button.ButtonClickedEvent();   // 복제된 저장 동작 제거
+            var rect = (RectTransform)detailSettingsButton.transform;
+            var saveRect = (RectTransform)saveButton.transform;
+            rect.anchoredPosition = saveRect.anchoredPosition - new Vector2(saveRect.rect.width + 24f, 0f);
+            rect.SetSiblingIndex(saveRect.GetSiblingIndex());
+
+            var tmp = detailSettingsButton.GetComponentInChildren<TMPro.TMP_Text>(true);
+            if (tmp != null) tmp.text = "상세 설정";
+            var legacy = detailSettingsButton.GetComponentInChildren<Text>(true);
+            if (legacy != null) legacy.text = "상세 설정";
+        }
+
+        if (detailSettingsButton != null)
+            detailSettingsButton.onClick.AddListener(GameSettingsPanel.Open);
     }
 
     // Null-safe helper

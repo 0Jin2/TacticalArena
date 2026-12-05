@@ -10,6 +10,7 @@ using UnityEngine.Audio;
 //                   패킷 왕복을 기다리지 않고 판정 순간 바로 재생한다.
 //  2) 화면 흔들림 : 내 캐릭터가 shakeWindow(0.3초) 안에 shakeDamageThreshold(100) 이상 피해를 받으면
 //                   Cinemachine Impulse 로 카메라를 흔든다.
+//  3) 진동       : 위 큰 피해와 내 캐릭터 사망 때 진동 (설정에서 끔)
 //
 //  PlayerSpawner 가 자동으로 붙여 주므로 씬에 직접 배치하지 않아도 된다.
 //  인스펙터 값을 바꾸고 싶으면 씬의 PlayerSpawner 오브젝트에 미리 붙여 두면 된다.
@@ -116,12 +117,17 @@ public class HitFeedback : MonoBehaviour
         Unwatch();
         watchedHealth = e.Health;
         watchedHealth.OnDamaged += HandleLocalDamaged;
+        watchedHealth.OnDeath += HandleLocalDeath;
         EnsureImpulseListener();
     }
 
     private void Unwatch()
     {
-        if (watchedHealth != null) watchedHealth.OnDamaged -= HandleLocalDamaged;
+        if (watchedHealth != null)
+        {
+            watchedHealth.OnDamaged -= HandleLocalDamaged;
+            watchedHealth.OnDeath -= HandleLocalDeath;
+        }
         watchedHealth = null;
         recentDamage.Clear();
         recentDamageSum = 0;
@@ -182,7 +188,9 @@ public class HitFeedback : MonoBehaviour
         if (mixer == null && PlayerEntity.Local != null && PlayerEntity.Local.Health != null)
             mixer = PlayerEntity.Local.Health.hitMixer;
         source.outputAudioMixerGroup = mixer;
-        source.PlayOneShot(hitConfirmClip, hitConfirmVolume);
+        float volume = hitConfirmVolume * GameSettings.Data.hitSoundVolume;
+        if (volume <= 0f) return;
+        source.PlayOneShot(hitConfirmClip, volume);
     }
 
     /// <summary>에셋이 없을 때 쓰는 기본 명중음 (짧고 높은 '틱')</summary>
@@ -226,6 +234,12 @@ public class HitFeedback : MonoBehaviour
         recentDamage.Clear();
         recentDamageSum = 0;
         Shake();
+        GameSettings.Vibrate();
+    }
+
+    private void HandleLocalDeath(uint killer)
+    {
+        GameSettings.Vibrate();
     }
 
     private void Shake()
