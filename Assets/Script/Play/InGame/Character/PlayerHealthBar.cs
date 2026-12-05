@@ -27,7 +27,7 @@ public class PlayerHealthBar : MonoBehaviour
     [Header("체력 숫자 (설정에서 켬)")]
     [Tooltip("비워 두면 바 가운데에 글자를 자동으로 만든다.")]
     public TMP_Text hpText;                // 체력 숫자 글자
-    public float hpTextHeightRatio = 1.1f; // 자동 생성 시 글자 크기 = 바 높이 × 이 값 (1 이면 바 안에 들어감)
+    private const float HpTextHeightRatio = 1.0f; // 자동 생성 시 글자 크기 = 바 높이 × 이 값 (1 이면 바 안에 들어감)
 
     private PlayerEntity entity;
     private RectTransform rect;
@@ -122,7 +122,7 @@ public class PlayerHealthBar : MonoBehaviour
         var t = go.AddComponent<TextMeshProUGUI>();
         t.font = SettingsUi.FindKoreanFont();
         float barHeight = rect.rect.height > 0f ? rect.rect.height : 0.06f;
-        t.fontSize = barHeight * hpTextHeightRatio;
+        t.fontSize = barHeight * HpTextHeightRatio;
         t.alignment = TextAlignmentOptions.Center;
         t.textWrappingMode = TextWrappingModes.NoWrap;
         t.overflowMode = TextOverflowModes.Overflow;
