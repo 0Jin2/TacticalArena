@@ -34,6 +34,11 @@ public class GameSettingsData
     public float hitSoundVolume = 1f;       // 명중음 볼륨 (0~1)
     public float killSoundVolume = 1f;      // 킬 사운드 볼륨 (0~1)
     public bool muteInBackground = true;    // 다른 창으로 나가면 소리 끄기
+
+    // 접근성
+    public bool leftHanded = false;         // 왼손 모드: 조이스틱과 버튼 좌우 바꾸기
+    public bool colorBlind = false;         // 색약 모드: 팀 색을 색약용 색으로 (TeamColorSettings)
+    public int uiScaleLevel = 2;            // 조작 UI 크기 (UiScaleNames 순서, 2 = 100%)
 }
 
 public static class GameSettings
@@ -44,6 +49,8 @@ public static class GameSettings
 
     public static readonly string[] GraphicsQualityNames = { "낮음", "보통", "높음" };
     public static readonly string[] ShakeLevelNames = { "약하게", "보통", "강하게" };
+    public static readonly string[] UiScaleNames = { "80%", "90%", "100%", "110%", "120%" };
+    private static readonly float[] UiScaleValues = { 0.8f, 0.9f, 1f, 1.1f, 1.2f };
     private static readonly float[] ShakeLevelScale = { 0.5f, 1f, 1.6f };
     // QualitySettings 에서 찾을 품질 단계 이름 (없으면 순서대로 비슷한 단계를 고른다)
     private static readonly string[] QualityLevelKeys = { "Low", "Medium", "High" };
@@ -189,6 +196,9 @@ public static class GameSettings
         QualitySettings.vSyncCount = 0;
     }
 
+    /// <summary>조작 UI 크기 배율 (1 = 100%)</summary>
+    public static float UiScale { get { return UiScaleValues[Data.uiScaleLevel]; } }
+
     /// <summary>진동 설정이 켜져 있을 때만 진동 (모바일)</summary>
     public static void Vibrate()
     {
@@ -202,6 +212,7 @@ public static class GameSettings
     {
         d.graphicsQuality = Mathf.Clamp(d.graphicsQuality, 0, GraphicsQualityNames.Length - 1);
         d.shakeLevel = Mathf.Clamp(d.shakeLevel, 0, ShakeLevelNames.Length - 1);
+        d.uiScaleLevel = Mathf.Clamp(d.uiScaleLevel, 0, UiScaleNames.Length - 1);
         d.hitSoundVolume = Mathf.Clamp01(d.hitSoundVolume);
         d.killSoundVolume = Mathf.Clamp01(d.killSoundVolume);
     }

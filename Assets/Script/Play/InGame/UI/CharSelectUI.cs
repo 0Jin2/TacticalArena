@@ -678,7 +678,7 @@ public class CharSelectUI : MonoBehaviour
         if (myTeamText != null && !IsTutorialPractice)
         {
             myTeamText.text = TeamView.TeamName(me.Team);
-            myTeamText.color = TeamView.Settings.allyColor;
+            myTeamText.color = TeamView.ColorOf(TeamRelation.Ally);
         }
         teamTextSet = true;
     }

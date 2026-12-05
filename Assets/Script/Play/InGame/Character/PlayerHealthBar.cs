@@ -86,6 +86,7 @@ public class PlayerHealthBar : MonoBehaviour
 
     private void HandleSettingsChanged()
     {
+        ApplyTeamColor();   // 색약 모드
         if (entity != null && entity.Health != null) RefreshHpText(entity.Health.CurrentHP);
     }
 

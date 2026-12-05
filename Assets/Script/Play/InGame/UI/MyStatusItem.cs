@@ -25,7 +25,7 @@ public class MyStatusItem : MonoBehaviour
         if (nicknameText != null)
         {
             nicknameText.text = nickname;
-            nicknameText.color = TeamView.Settings.selfColor;   // 내 닉네임 = 노랑
+            nicknameText.color = TeamView.ColorOf(TeamRelation.Self);   // 내 닉네임 = 노랑 (색약 모드면 색약 색)
         }
         if (characterIconImage != null) characterIconImage.sprite = characterIcon;
 

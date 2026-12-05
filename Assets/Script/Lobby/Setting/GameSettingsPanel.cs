@@ -181,6 +181,11 @@ public class GameSettingsPanel : MonoBehaviour
         SliderRow("명중음 볼륨", d => d.hitSoundVolume, (d, v) => d.hitSoundVolume = v);
         SliderRow("킬 사운드 볼륨", d => d.killSoundVolume, (d, v) => d.killSoundVolume = v);
         ToggleRow("백그라운드 음소거", d => d.muteInBackground, (d, v) => d.muteInBackground = v);
+
+        Section("접근성");
+        ToggleRow("왼손 모드", d => d.leftHanded, (d, v) => d.leftHanded = v);
+        ToggleRow("색약 모드", d => d.colorBlind, (d, v) => d.colorBlind = v);
+        ChoiceRow("조작 UI 크기", GameSettings.UiScaleNames, d => d.uiScaleLevel, (d, v) => d.uiScaleLevel = v);
     }
 
     #endregion
@@ -256,7 +261,7 @@ public class GameSettingsPanel : MonoBehaviour
 
         var buttons = new Button[options.Length];
         var images = new Image[options.Length];
-        float width = options.Length > 3 ? 150f : 180f;
+        float width = options.Length > 4 ? 130f : options.Length > 3 ? 150f : 180f;
         for (int i = 0; i < options.Length; i++)
         {
             int value = i;

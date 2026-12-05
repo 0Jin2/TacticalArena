@@ -5,6 +5,8 @@ using UnityEngine;
 //
 //   관계: Self(나) / Ally(같은 팀) / Enemy(상대 팀) / None(아직 모름)
 //   색과 이름은 TeamColorSettings (Assets/Resources/TeamColorSettings) 에서 가져온다.
+//   설정에서 색약 모드를 켜면 TeamColorSettings 의 색약 모드 색을 돌려준다.
+//   팀 색이 필요하면 Settings.allyColor 처럼 직접 읽지 말고 ColorOf(...) 를 쓴다.
 //
 //   예)  nicknameText.color = TeamView.ColorOf(player);          // 나 노랑 / 아군 파랑 / 적 빨강
 //        teamText.text      = TeamView.TeamName(player.Team);     // "1팀" / "2팀"
@@ -84,11 +86,12 @@ public static class TeamView
     public static Color ColorOf(TeamRelation relation)
     {
         var s = Settings;
+        bool colorBlind = GameSettings.Data.colorBlind;
         switch (relation)
         {
-            case TeamRelation.Self: return s.selfColor;
-            case TeamRelation.Ally: return s.allyColor;
-            case TeamRelation.Enemy: return s.enemyColor;
+            case TeamRelation.Self: return colorBlind ? s.colorBlindSelfColor : s.selfColor;
+            case TeamRelation.Ally: return colorBlind ? s.colorBlindAllyColor : s.allyColor;
+            case TeamRelation.Enemy: return colorBlind ? s.colorBlindEnemyColor : s.enemyColor;
             default: return s.unknownColor;
         }
     }

@@ -22,6 +22,9 @@ public class GameHud : MonoBehaviour
 {
     public static GameHud Instance { get; private set; }
 
+    /// <summary>조작 UI 배치 (왼손 모드·UI 크기)</summary>
+    public HudLayout Layout { get; private set; }
+
     // ── 입력 (PlayerInput 이 읽는다) ─────────────────────────────────────────
     public event Action OnJumpClicked;
     public event Action OnSkillClicked;
@@ -173,6 +176,21 @@ public class GameHud : MonoBehaviour
 
         BindButtons();
         MoveHudToUiSortingLayer();
+        SetupLayout();
+    }
+
+    /// <summary>조작 UI 를 설정(왼손 모드·UI 크기 등)에 맞게 배치하는 HudLayout 연결</summary>
+    private void SetupLayout()
+    {
+        Layout = GetComponent<HudLayout>();
+        if (Layout == null) Layout = gameObject.AddComponent<HudLayout>();
+        Layout.Register(HudLayout.Joystick, joystick);
+        Layout.Register(HudLayout.Jump, jumpButton);
+        Layout.Register(HudLayout.Attack, attackButton);
+        Layout.Register(HudLayout.Reload, reloadButton);
+        Layout.Register(HudLayout.Skill, skillButton);
+        Layout.Register(HudLayout.Bomb, bombInteractButton);
+        Layout.Apply();
     }
 
     /// <summary>
