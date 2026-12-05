@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ea8f109083894349a6fad0df154fd558, type: 3}
+  m_Name: QuickChat_TDM
+  m_EditorClassIdentifier: Assembly-CSharp::QuickChatSet
+  modeType: 0
+  splitAttackDefense: 0
+  commonTitle: "\uD035 \uBA54\uC2DC\uC9C0"
+  commonMessages:
+  - text: "\uB3CC\uACA9!"
+  - text: "\uD6C4\uD1F4!"
+  - text: "\uB300\uAE30!"
+  - text: "\uB3C4\uC640\uC918!"
+  - text: "\uC801 \uBC1C\uACAC!"
+  - text: "\uC5C4\uD638\uD560\uAC8C!"
+  - text: "\uC88B\uC544!"
+  - text: "\uACE0\uB9C8\uC6CC!"
+  attackTitle: "\uD035 \uBA54\uC2DC\uC9C0 \u00B7 \uACF5\uACA9\uD300"
+  attackMessages: []
+  defenseTitle: "\uD035 \uBA54\uC2DC\uC9C0 \u00B7 \uC218\uBE44\uD300"
+  defenseMessages: []

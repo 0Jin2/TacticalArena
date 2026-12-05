@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ea8f109083894349a6fad0df154fd558, type: 3}
+  m_Name: QuickChat_FALL
+  m_EditorClassIdentifier: Assembly-CSharp::QuickChatSet
+  modeType: 3
+  splitAttackDefense: 0
+  commonTitle: "\uD035 \uBA54\uC2DC\uC9C0"
+  commonMessages:
+  - text: "\uBC00\uC5B4\uB0B4\uC790!"
+  - text: "\uC870\uC2EC\uD574, \uB5A8\uC5B4\uC9C4\uB2E4!"
+  - text: "\uAC00\uC6B4\uB370 \uC9C0\uCF1C!"
+  - text: "\uAC19\uC774 \uC6C0\uC9C1\uC774\uC790!"
+  - text: "\uB3C4\uC640\uC918!"
+  - text: "\uD6C4\uD1F4!"
+  - text: "\uC88B\uC544!"
+  - text: "\uBBF8\uC548!"
+  attackTitle: "\uD035 \uBA54\uC2DC\uC9C0 \u00B7 \uACF5\uACA9\uD300"
+  attackMessages: []
+  defenseTitle: "\uD035 \uBA54\uC2DC\uC9C0 \u00B7 \uC218\uBE44\uD300"
+  defenseMessages: []

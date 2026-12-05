@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ea8f109083894349a6fad0df154fd558, type: 3}
+  m_Name: QuickChat_BOMB
+  m_EditorClassIdentifier: Assembly-CSharp::QuickChatSet
+  modeType: 1
+  splitAttackDefense: 1
+  commonTitle: "\uD035 \uBA54\uC2DC\uC9C0"
+  commonMessages: []
+  attackTitle: "\uD035 \uBA54\uC2DC\uC9C0 \u00B7 \uACF5\uACA9\uD300 (\uD3ED\uD0C4 \uC124\uCE58)"
+  attackMessages:
+  - text: "A\uB85C \uAC00\uC790!"
+  - text: "B\uB85C \uAC00\uC790!"
+  - text: "\uD3ED\uD0C4 \uC124\uCE58\uD55C\uB2E4, \uC5C4\uD638\uD574 \uC918!"
+  - text: "\uD3ED\uD0C4 \uC124\uCE58 \uC644\uB8CC!"
+  - text: "\uAC19\uC774 \uB4E4\uC5B4\uAC00\uC790!"
+  - text: "\uB300\uAE30!"
+  - text: "\uD6C4\uD1F4!"
+  - text: "\uC801 \uBC1C\uACAC!"
+  defenseTitle: "\uD035 \uBA54\uC2DC\uC9C0 \u00B7 \uC218\uBE44\uD300 (\uD3ED\uD0C4 \uD574\uC81C)"
+  defenseMessages:
+  - text: "A \uC9C0\uD0A4\uC790!"
+  - text: "B \uC9C0\uD0A4\uC790!"
+  - text: "\uC801\uC774 A\uB85C \uC628\uB2E4!"
+  - text: "\uC801\uC774 B\uB85C \uC628\uB2E4!"
+  - text: "\uD3ED\uD0C4 \uC124\uCE58\uB410\uB2E4!"
+  - text: "\uD3ED\uD0C4 \uD574\uC81C\uD55C\uB2E4, \uC5C4\uD638\uD574 \uC918!"
+  - text: "\uB300\uAE30!"
+  - text: "\uB3C4\uC640\uC918!"
