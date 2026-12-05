@@ -6,9 +6,10 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// HudLayoutEditor : 버튼 배치 편집 화면 (게임 중 설정 창에서 "버튼 배치 편집")
+// HudLayoutEditor : 버튼 배치 편집 화면 (설정의 "버튼 배치 - 편집")
 //
-//   조작 버튼마다 반투명 틀이 씌워지고, 틀을 끌면 실제 버튼이 따라 움직인다.
+//   게임 중 : 조작 버튼마다 반투명 틀이 씌워지고, 틀을 끌면 실제 버튼이 따라 움직인다.
+//   로비    : 조작 버튼이 없으므로 게임 씬과 같은 기본 배치(PreviewSlots)로 미리보기 버튼을 만들어 편집한다.
 //   저장   : 지금 배치를 GameSettings(hudLayout)에 저장 → 다음 판에도 그대로
 //   초기화 : 씬의 기본 배치로 되돌림 (저장까지 됨)
 //   취소   : 편집 전 배치로 되돌리고 닫기
@@ -28,6 +29,23 @@ public class HudLayoutEditor : MonoBehaviour
         { HudLayout.Bomb, "폭탄" },
     };
 
+    // 로비 미리보기용 기본 배치 (게임 씬 Canvas/Control 과 같은 값: 모서리 기준 위치, 크기)
+    private struct PreviewSlot
+    {
+        public string Key; public Vector2 Anchor; public Vector2 Position; public Vector2 Size;
+        public PreviewSlot(string key, Vector2 anchor, Vector2 position, Vector2 size) { Key = key; Anchor = anchor; Position = position; Size = size; }
+    }
+
+    private static readonly PreviewSlot[] PreviewSlots =
+    {
+        new PreviewSlot(HudLayout.Joystick, new Vector2(0f, 0f), new Vector2(290f, 250f), new Vector2(300f, 300f)),
+        new PreviewSlot(HudLayout.Jump, new Vector2(1f, 0f), new Vector2(-40f, 40f), new Vector2(200f, 200f)),
+        new PreviewSlot(HudLayout.Attack, new Vector2(1f, 0f), new Vector2(-265f, 168f), new Vector2(200f, 200f)),
+        new PreviewSlot(HudLayout.Reload, new Vector2(1f, 0f), new Vector2(-482f, 88f), new Vector2(200f, 200f)),
+        new PreviewSlot(HudLayout.Skill, new Vector2(1f, 0f), new Vector2(-50f, 362f), new Vector2(200f, 200f)),
+        new PreviewSlot(HudLayout.Bomb, new Vector2(1f, 0f), new Vector2(-705f, 60f), new Vector2(200f, 200f)),
+    };
+
     private class Proxy
     {
         public HudLayout.Entry Entry;
@@ -41,19 +59,15 @@ public class HudLayoutEditor : MonoBehaviour
     private Camera hudCamera;
     private readonly List<Proxy> proxies = new List<Proxy>();
 
-    /// <summary>게임 씬(조작 UI가 있는 곳)에서만 열 수 있다.</summary>
-    public static bool CanOpen
-    {
-        get { return GameHud.Instance != null && GameHud.Instance.Layout != null; }
-    }
-
+    /// <summary>편집 화면 열기. 게임 중이면 실제 버튼을, 로비면 미리보기 버튼을 편집한다.</summary>
     public static void Open()
     {
-        if (current != null || !CanOpen) return;
+        if (current != null) return;
         SettingsUi.EnsureEventSystem();
         var go = new GameObject("HudLayoutEditor", typeof(RectTransform));
         current = go.AddComponent<HudLayoutEditor>();
-        current.Build(GameHud.Instance);
+        var hud = GameHud.Instance;
+        current.Build(hud != null && hud.Layout != null ? hud : null);
     }
 
     private void OnDestroy()
@@ -67,7 +81,6 @@ public class HudLayoutEditor : MonoBehaviour
     private void Build(GameHud targetHud)
     {
         hud = targetHud;
-        layout = hud.Layout;
 
         gameObject.layer = 5;
         var canvas = gameObject.AddComponent<Canvas>();
@@ -80,10 +93,12 @@ public class HudLayoutEditor : MonoBehaviour
         gameObject.AddComponent<GraphicRaycaster>();
         root = (RectTransform)transform;
 
-        // 게임 조작을 막는 어두운 바탕
+        // 게임 조작을 막는 어두운 바탕 (로비 미리보기는 더 어둡게)
         var dim = SettingsUi.Rect("Dim", transform);
         SettingsUi.Stretch(dim);
-        SettingsUi.Image(dim, new Color(0f, 0f, 0f, 0.45f));
+        SettingsUi.Image(dim, new Color(0f, 0f, 0f, hud != null ? 0.45f : 0.85f));
+
+        layout = hud != null ? hud.Layout : BuildPreview();
 
         var guide = SettingsUi.Rect("Guide", transform);
         guide.anchorMin = new Vector2(0f, 1f);
@@ -113,7 +128,7 @@ public class HudLayoutEditor : MonoBehaviour
 
         foreach (var e in layout.Entries)
         {
-            if (e.Rect == null || !hud.IsControlUsed(e.Key)) continue;
+            if (e.Rect == null || (hud != null && !hud.IsControlUsed(e.Key))) continue;
 
             if (hudCamera == null)
             {
@@ -140,6 +155,30 @@ public class HudLayoutEditor : MonoBehaviour
 
         bar.SetAsLastSibling();
         LateUpdate();
+    }
+
+    /// <summary>로비: 게임 씬과 같은 모양의 조작 영역과 미리보기 버튼을 만든다.</summary>
+    private HudLayout BuildPreview()
+    {
+        // 게임 씬 Canvas/Control 과 같은 영역 (화면 아래, 가로 전체, 높이 650)
+        var control = SettingsUi.Rect("PreviewControl", transform);
+        control.anchorMin = new Vector2(0f, 0f);
+        control.anchorMax = new Vector2(1f, 0f);
+        control.pivot = new Vector2(0.5f, 0f);
+        control.sizeDelta = new Vector2(0f, 650f);
+
+        var previewLayout = gameObject.AddComponent<HudLayout>();
+        foreach (var slot in PreviewSlots)
+        {
+            var r = SettingsUi.Rect("Preview_" + slot.Key, control);
+            r.anchorMin = r.anchorMax = r.pivot = slot.Anchor;
+            r.anchoredPosition = slot.Position;
+            r.sizeDelta = slot.Size;
+            SettingsUi.Image(r, new Color(1f, 1f, 1f, 0.18f), false);
+            previewLayout.Register(slot.Key, r.gameObject);
+        }
+        previewLayout.Apply();
+        return previewLayout;
     }
 
     #endregion

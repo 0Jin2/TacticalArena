@@ -23,9 +23,9 @@ public class SettingsManager : MonoBehaviour
     [Header("저장 버튼")]
     public Button saveButton;
 
-    [Header("상세 설정 (GameSettingsPanel)")]
-    [Tooltip("상세 설정 창을 여는 버튼. 비워 두면 저장 버튼을 복제해 왼쪽에 '상세 설정' 버튼을 만든다.")]
-    public Button detailSettingsButton;
+    [Header("설정 팝업 (자동 재장전·진동 등 GameSettings 항목)")]
+    [Tooltip("디자인된 설정 팝업. 비워 두면 씬에서 이름이 SettingPopup 인 오브젝트를 찾는다.")]
+    public GameObject settingsPopup;
 
     // 플레이어프랩스 키
     private const string PREF_FPS = "SETTINGS_FPS";
@@ -42,7 +42,7 @@ public class SettingsManager : MonoBehaviour
         if (saveButton != null)
             saveButton.onClick.AddListener(OnSaveButtonClicked);
 
-        SetupDetailSettingsButton();
+        SetupSettingsPopup();
 
         // ✅ 슬라이더 값 바뀔 때마다 실시간 적용
         if (sliderBGM != null) sliderBGM.onValueChanged.AddListener(val => ApplySettings());
@@ -226,27 +226,18 @@ public class SettingsManager : MonoBehaviour
         PlayerPrefs.Save();
     }
 
-    /// <summary>상세 설정 창 여는 버튼 연결 (없으면 저장 버튼을 복제해 만든다)</summary>
-    void SetupDetailSettingsButton()
+    /// <summary>디자인된 설정 팝업의 항목들을 GameSettings 에 연결</summary>
+    void SetupSettingsPopup()
     {
-        if (detailSettingsButton == null && saveButton != null)
+        if (settingsPopup == null)
         {
-            detailSettingsButton = Instantiate(saveButton, saveButton.transform.parent);
-            detailSettingsButton.name = "DetailSettingsButton";
-            detailSettingsButton.onClick = new Button.ButtonClickedEvent();   // 복제된 저장 동작 제거
-            var rect = (RectTransform)detailSettingsButton.transform;
-            var saveRect = (RectTransform)saveButton.transform;
-            rect.anchoredPosition = saveRect.anchoredPosition - new Vector2(saveRect.rect.width + 24f, 0f);
-            rect.SetSiblingIndex(saveRect.GetSiblingIndex());
-
-            var tmp = detailSettingsButton.GetComponentInChildren<TMPro.TMP_Text>(true);
-            if (tmp != null) tmp.text = "상세 설정";
-            var legacy = detailSettingsButton.GetComponentInChildren<Text>(true);
-            if (legacy != null) legacy.text = "상세 설정";
+            foreach (var t in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (t.name == "SettingPopup" && t.gameObject.scene == gameObject.scene) { settingsPopup = t.gameObject; break; }
+            }
         }
-
-        if (detailSettingsButton != null)
-            detailSettingsButton.onClick.AddListener(GameSettingsPanel.Open);
+        if (settingsPopup != null) SettingsPopupBinder.Attach(settingsPopup);
+        else Debug.LogWarning("SettingsManager: 설정 팝업(SettingPopup)을 찾지 못했습니다.");
     }
 
     // Null-safe helper

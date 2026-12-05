@@ -86,12 +86,30 @@ public static class TeamView
     public static Color ColorOf(TeamRelation relation)
     {
         var s = Settings;
-        bool colorBlind = GameSettings.Data.colorBlind;
+        switch (GameSettings.Data.colorBlindMode)
+        {
+            case 1:   // 적록 색약
+                switch (relation)
+                {
+                    case TeamRelation.Self: return s.redGreenSelfColor;
+                    case TeamRelation.Ally: return s.redGreenAllyColor;
+                    case TeamRelation.Enemy: return s.redGreenEnemyColor;
+                    default: return s.unknownColor;
+                }
+            case 2:   // 청황 색약
+                switch (relation)
+                {
+                    case TeamRelation.Self: return s.blueYellowSelfColor;
+                    case TeamRelation.Ally: return s.blueYellowAllyColor;
+                    case TeamRelation.Enemy: return s.blueYellowEnemyColor;
+                    default: return s.unknownColor;
+                }
+        }
         switch (relation)
         {
-            case TeamRelation.Self: return colorBlind ? s.colorBlindSelfColor : s.selfColor;
-            case TeamRelation.Ally: return colorBlind ? s.colorBlindAllyColor : s.allyColor;
-            case TeamRelation.Enemy: return colorBlind ? s.colorBlindEnemyColor : s.enemyColor;
+            case TeamRelation.Self: return s.selfColor;
+            case TeamRelation.Ally: return s.allyColor;
+            case TeamRelation.Enemy: return s.enemyColor;
             default: return s.unknownColor;
         }
     }

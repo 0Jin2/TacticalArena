@@ -5,9 +5,9 @@ using UnityEngine;
 using UnityEngine.UI;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// GameSettingsPanel : 상세 설정 창 (코드로 그리는 화면)
+// GameSettingsPanel : 게임 중 설정 창 (코드로 그리는 화면. 로비는 디자인된 SettingPopup 을 SettingsPopupBinder 가 연결)
 //
-//   열기 : GameSettingsPanel.Open()  (로비 설정 창의 "상세 설정" 버튼 / 게임 중 "설정" 버튼)
+//   열기 : GameSettingsPanel.Open()  (게임 중 오른쪽 위 "설정" 버튼)
 //   닫기 : 오른쪽 위 X 또는 바깥 어두운 곳 터치. 닫을 때 서버에도 저장한다.
 //   값은 바꾸는 즉시 GameSettings 에 저장·적용된다.
 //
@@ -164,35 +164,34 @@ public class GameSettingsPanel : MonoBehaviour
 
     private void BuildRows()
     {
-        Section("일반");
+        // 로비 설정 팝업(SettingPopup)과 같은 순서
+        Section("게임 플레이");
         ToggleRow("자동 재장전", d => d.autoReload, (d, v) => d.autoReload = v);
         ToggleRow("진동", d => d.vibration, (d, v) => d.vibration = v);
-
-        Section("화면");
-        ChoiceRow("그래픽 품질", GameSettings.GraphicsQualityNames, d => d.graphicsQuality, (d, v) => d.graphicsQuality = v);
         ToggleRow("화면 흔들림", d => d.shakeEnabled, (d, v) => d.shakeEnabled = v);
-        ChoiceRow("흔들림 강도", GameSettings.ShakeLevelNames, d => d.shakeLevel, (d, v) => d.shakeLevel = v, d => d.shakeEnabled);
+        SliderRow("흔들림 강도", d => d.shakeStrength, (d, v) => d.shakeStrength = v, d => d.shakeEnabled);
         ToggleRow("데미지 숫자 표시", d => d.showDamageNumbers, (d, v) => d.showDamageNumbers = v);
         ToggleRow("체력 숫자 표시", d => d.showHpNumbers, (d, v) => d.showHpNumbers = v);
-        ToggleRow("핑 표시 (게임 중)", d => d.showPing, (d, v) => d.showPing = v);
-        ToggleRow("FPS 표시", d => d.showFps, (d, v) => d.showFps = v);
+        ToggleRow("핑 / FPS 표시", d => d.showPingFps, (d, v) => d.showPingFps = v);
+
+        Section("그래픽");
+        ChoiceRow("그래픽 품질", GameSettings.GraphicsQualityNames, d => d.graphicsQuality, (d, v) => d.graphicsQuality = v);
+
+        Section("조작");
+        ToggleRow("왼손 모드", d => d.leftHanded, (d, v) => d.leftHanded = v);
+        ChoiceRow("조이스틱 방식", GameSettings.JoystickTypeNames, d => d.joystickType, (d, v) => d.joystickType = v);
+        SliderRow("조이스틱 크기", d => d.joystickSize, (d, v) => d.joystickSize = v);
+        SliderRow("조이스틱 감도", d => d.joystickSensitivity, (d, v) => d.joystickSensitivity = v);
+        ActionRow("버튼 배치", "편집", () => { Close(); HudLayoutEditor.Open(); });
+
+        Section("접근성");
+        ChoiceRow("색약 모드", GameSettings.ColorBlindNames, d => d.colorBlindMode, (d, v) => d.colorBlindMode = v);
+        SliderRow("UI 크기", d => d.uiScale, (d, v) => d.uiScale = v);
 
         Section("사운드");
         SliderRow("명중음 볼륨", d => d.hitSoundVolume, (d, v) => d.hitSoundVolume = v);
         SliderRow("킬 사운드 볼륨", d => d.killSoundVolume, (d, v) => d.killSoundVolume = v);
         ToggleRow("백그라운드 음소거", d => d.muteInBackground, (d, v) => d.muteInBackground = v);
-
-        Section("접근성");
-        ToggleRow("왼손 모드", d => d.leftHanded, (d, v) => d.leftHanded = v);
-        ToggleRow("색약 모드", d => d.colorBlind, (d, v) => d.colorBlind = v);
-        ChoiceRow("조작 UI 크기", GameSettings.UiScaleNames, d => d.uiScaleLevel, (d, v) => d.uiScaleLevel = v);
-
-        Section("조작");
-        ChoiceRow("조이스틱 방식", GameSettings.JoystickTypeNames, d => d.joystickType, (d, v) => d.joystickType = v);
-        ChoiceRow("조이스틱 크기", GameSettings.JoystickSizeNames, d => d.joystickSizeLevel, (d, v) => d.joystickSizeLevel = v);
-        ChoiceRow("조이스틱 감도", GameSettings.JoystickSensitivityNames, d => d.joystickSensitivity, (d, v) => d.joystickSensitivity = v);
-        ActionRow("버튼 배치 편집", "편집", () => { Close(); HudLayoutEditor.Open(); },
-            () => HudLayoutEditor.CanOpen, "버튼 배치 편집 (게임 중에만)");
     }
 
     #endregion
@@ -293,7 +292,8 @@ public class GameSettingsPanel : MonoBehaviour
     }
 
     /// <summary>0~1 슬라이더 (오른쪽에 % 표시)</summary>
-    private void SliderRow(string label, Func<GameSettingsData, float> get, Action<GameSettingsData, float> set)
+    private void SliderRow(string label, Func<GameSettingsData, float> get, Action<GameSettingsData, float> set,
+        Func<GameSettingsData, bool> enabledWhen = null)
     {
         TextMeshProUGUI labelText;
         var controls = Row(label, out labelText);
@@ -314,8 +314,12 @@ public class GameSettingsPanel : MonoBehaviour
         refreshers.Add(() =>
         {
             refreshing = true;
-            float v = get(GameSettings.Data);
+            var d = GameSettings.Data;
+            float v = get(d);
             slider.value = v;
+            bool enabled = enabledWhen == null || enabledWhen(d);
+            slider.interactable = enabled;
+            labelText.color = enabled ? Color.white : SettingsUi.DisabledText;
             valueText.text = Mathf.RoundToInt(v * 100f) + "%";
             refreshing = false;
         });

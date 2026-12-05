@@ -307,7 +307,7 @@ public class NetConnectionManager : MonoBehaviour
         probeEchoed = true;
         probeFailCount = 0;
         LastPingMs = Mathf.Max(0, Mathf.RoundToInt((float)((NetClock.Now - probeSentAt) * 1000.0)));
-        float interval = GameSettings.Data.showPing ? Mathf.Min(livenessInterval, PingDisplayInterval) : livenessInterval;
+        float interval = GameSettings.Data.showPingFps ? Mathf.Min(livenessInterval, PingDisplayInterval) : livenessInterval;
         nextKeepAliveAt = NetClock.Now + interval;
     }
 

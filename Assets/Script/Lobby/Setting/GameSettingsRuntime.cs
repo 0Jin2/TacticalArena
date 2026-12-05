@@ -84,7 +84,7 @@ public class GameSettingsRuntime : MonoBehaviour
 
     private static bool OverlayWanted
     {
-        get { var d = GameSettings.Data; return d.showPing || d.showFps; }
+        get { return GameSettings.Data.showPingFps; }
     }
 
     private void Update()
@@ -110,11 +110,9 @@ public class GameSettingsRuntime : MonoBehaviour
 
     private string BuildOverlayText()
     {
-        var d = GameSettings.Data;
-        string text = string.Empty;
-        if (d.showFps) text = "FPS " + Mathf.RoundToInt(fps);
+        string text = "FPS " + Mathf.RoundToInt(fps);
 
-        if (d.showPing)
+        // 핑은 게임 중에만
         {
             var net = InGameNet.Instance;
             if (net != null && net.HasActiveMatch && !net.IsOfflineTest)
