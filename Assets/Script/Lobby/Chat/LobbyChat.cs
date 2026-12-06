@@ -25,6 +25,10 @@ using UnityEngine.UI;
 //   - 자동 입장이 안 되는 설정이라면 아래 openChannelGroup / openChannelName 에 채널 이름을 넣어 두면
 //     연결 후 joinWaitSeconds 초 뒤에 직접 입장을 요청한다.
 //
+//  설정 > 계정 > 채팅 (켜기/끄기)
+//   - 끄기 : 채팅 바·채팅창을 숨기고 채팅 서버 연결을 끊는다. (메시지를 받지도 보내지도 않음)
+//   - 켜기 : 다시 보이고 채팅 서버에 연결한다.
+//
 //  배치: 로비 Canvas 아래 LobbyChat 오브젝트 (중첩 캔버스 포함)
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -86,6 +90,8 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
     private float connectStartTime;
     private bool joinRequested;
 
+    private bool chatOn = true;   // 설정 > 채팅 이 켜져 있는가
+
     private Canvas rootCanvas;
     private Vector2 liftBasePosition;
     private bool scrollToBottomPending;
@@ -118,16 +124,52 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
         statusText = connectingText;
         SetExpanded(false);
         RefreshPreview();
+
+        GameSettings.Changed += ApplyChatSetting;
     }
 
     private void Start()
     {
-        Connect();
+        chatOn = GameSettings.Data.chatEnabled;
+        if (chatOn) Connect();
+        else HideChat();
     }
 
     private void OnDestroy()
     {
+        GameSettings.Changed -= ApplyChatSetting;
         DisposeClient();
+    }
+
+    // 설정 > 채팅 켜기/끄기가 바뀌었을 때
+    private void ApplyChatSetting()
+    {
+        bool on = GameSettings.Data.chatEnabled;
+        if (on == chatOn) return;
+        chatOn = on;
+
+        if (!on)
+        {
+            HideChat();
+            DisposeClient();
+            return;
+        }
+
+        // 다시 켜기 : 화면을 보이고 새로 연결
+        disposed = false;
+        hasChannel = false;
+        joinRequested = false;
+        statusText = connectingText;
+        SetExpanded(false);
+        RefreshPreview();
+        Connect();
+    }
+
+    private void HideChat()
+    {
+        if (inputField != null) inputField.DeactivateInputField();
+        if (expandedPanel != null) expandedPanel.SetActive(false);
+        if (collapsedBar != null) collapsedBar.gameObject.SetActive(false);
     }
 
     private void OnApplicationQuit()
@@ -257,6 +299,11 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
 
     private void SetExpanded(bool expanded)
     {
+        if (!chatOn)
+        {
+            HideChat();
+            return;
+        }
         if (expandedPanel != null) expandedPanel.SetActive(expanded);
         if (collapsedBar != null) collapsedBar.gameObject.SetActive(!expanded);
 

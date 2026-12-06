@@ -6,6 +6,7 @@ using UnityEngine.Audio;
 // PlayerAudio : 캐릭터 하나가 쓰는 효과음 재생기
 //   발사/점프/재장전/피격/스킬 소리를 모두 여기로 재생한다.
 //   AudioMixerGroup 마다 AudioSource 를 따로 만들어, 소리끼리 믹서 설정이 섞이지 않게 한다.
+//   믹서를 지정하지 않은 소리는 오디오 믹서의 SFX 그룹으로 나가므로 설정 > 효과음 볼륨이 적용된다.
 // ─────────────────────────────────────────────────────────────────────────────
 
 public class PlayerAudio : MonoBehaviour
@@ -30,6 +31,7 @@ public class PlayerAudio : MonoBehaviour
         source.playOnAwake = false;
         source.loop = false;
         if (mixer != null) source.outputAudioMixerGroup = mixer;
+        else if (source.outputAudioMixerGroup == null) source.outputAudioMixerGroup = GameAudio.Sfx;   // 믹서가 비어 있으면 효과음(SFX)으로
         return source;
     }
 

@@ -26,7 +26,7 @@ public class HitFeedback : MonoBehaviour
     [Header("명중 사운드")]
     [Tooltip("비워 두면 짧은 '틱' 소리를 코드로 만들어 쓴다.")]
     public AudioClip hitConfirmClip;
-    [Tooltip("비워 두면 내 캐릭터의 피격 믹서(PlayerHealth.hitMixer)를 쓴다.")]
+    [Tooltip("비워 두면 오디오 믹서의 Hit 그룹(설정 > 명중음 볼륨)을 쓴다.")]
     public AudioMixerGroup hitConfirmMixer;
     [Range(0f, 1f)] public float hitConfirmVolume = 0.8f;
     [Tooltip("이 시간(초) 안에 여러 발이 맞으면 한 번만 재생 (산탄 등)")]
@@ -184,11 +184,14 @@ public class HitFeedback : MonoBehaviour
         if (Time.unscaledTime - lastHitConfirmTime < hitConfirmMinInterval) return;
         lastHitConfirmTime = Time.unscaledTime;
 
-        var mixer = hitConfirmMixer;
+        // 믹서의 Hit 그룹(설정 > 명중음 볼륨)으로 보낸다. Hit 그룹이 없으면 예전처럼 코드에서 볼륨을 곱한다.
+        var mixer = hitConfirmMixer != null ? hitConfirmMixer : GameAudio.Hit;
         if (mixer == null && PlayerEntity.Local != null && PlayerEntity.Local.Health != null)
             mixer = PlayerEntity.Local.Health.hitMixer;
+        if (mixer == null) mixer = GameAudio.Sfx;
         source.outputAudioMixerGroup = mixer;
-        float volume = hitConfirmVolume * GameSettings.Data.hitSoundVolume;
+        bool volumeByMixer = mixer != null && mixer == GameAudio.Hit;
+        float volume = hitConfirmVolume * (volumeByMixer ? 1f : GameSettings.Data.hitSoundVolume);
         if (volume <= 0f) return;
         source.PlayOneShot(hitConfirmClip, volume);
     }

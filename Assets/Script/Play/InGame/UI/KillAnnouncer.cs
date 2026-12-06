@@ -45,6 +45,7 @@ public class KillAnnouncer : MonoBehaviour
     public AudioClip doubleKillClip;
     public AudioClip tripleKillClip;
     public AudioClip multiKillClip;
+    [Tooltip("비워 두면 오디오 믹서의 Kill 그룹(설정 > 킬 사운드 볼륨)을 쓴다.")]
     public AudioMixerGroup mixer;
     [Range(0f, 1f)] public float volume = 0.9f;
 
@@ -180,11 +181,14 @@ public class KillAnnouncer : MonoBehaviour
 
         if (clip != null)
         {
-            var group = mixer;
+            // 믹서의 Kill 그룹(설정 > 킬 사운드 볼륨)으로 보낸다. Kill 그룹이 없으면 예전처럼 코드에서 볼륨을 곱한다.
+            var group = mixer != null ? mixer : GameAudio.Kill;
             if (group == null && PlayerEntity.Local != null && PlayerEntity.Local.Health != null)
                 group = PlayerEntity.Local.Health.hitMixer;
+            if (group == null) group = GameAudio.Sfx;
             source.outputAudioMixerGroup = group;
-            float v = volume * GameSettings.Data.killSoundVolume;
+            bool volumeByMixer = group != null && group == GameAudio.Kill;
+            float v = volume * (volumeByMixer ? 1f : GameSettings.Data.killSoundVolume);
             if (v > 0f) source.PlayOneShot(clip, v);
         }
 

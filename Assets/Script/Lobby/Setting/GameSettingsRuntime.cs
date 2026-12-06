@@ -1,5 +1,8 @@
+using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -8,6 +11,10 @@ using UnityEngine.UI;
 //   1) 백그라운드 음소거 : 앱이 포커스를 잃으면 전체 소리를 끄고, 돌아오면 되살린다.
 //   2) 핑·FPS 표시       : 화면 왼쪽 위에 작은 글자로 표시.
 //                          핑은 게임 중 연결 확인(NetConnectionManager 의 Ping 에코) 왕복 시간을 쓴다.
+//   3) 설정 서버 저장     : 값을 바꾸고 1초가 지나면 뒤끝에 저장 (GameSettings.Tick)
+//                          앱이 내려가거나 꺼질 때, 씬을 옮길 때는 바로 저장
+//   4) 오디오 믹서       : 씬이 열릴 때마다 볼륨을 다시 적용하고, 믹서에 연결 안 된 AudioSource 를 연결
+//   5) 뒤끝 응답 처리     : 뒤끝 응답(다른 스레드에서 올 수 있음)을 메인 스레드에서 처리하도록 넘겨 준다.
 // ─────────────────────────────────────────────────────────────────────────────
 
 public class GameSettingsRuntime : MonoBehaviour
@@ -26,6 +33,17 @@ public class GameSettingsRuntime : MonoBehaviour
     private float frameTime;
     private float fps;
 
+    // 다른 스레드에서 넘어온 일 (뒤끝 응답 등)
+    private static readonly Queue<Action> mainThreadQueue = new Queue<Action>();
+    private static readonly object queueLock = new object();
+
+    /// <summary>뒤끝 응답처럼 다른 스레드에서 올 수 있는 일을 메인 스레드(다음 프레임)에서 실행</summary>
+    public static void RunOnMainThread(Action action)
+    {
+        if (action == null) return;
+        lock (queueLock) mainThreadQueue.Enqueue(action);
+    }
+
     public static void Ensure()
     {
         if (instance != null) return;
@@ -37,12 +55,48 @@ public class GameSettingsRuntime : MonoBehaviour
     private void Awake()
     {
         GameSettings.Changed += HandleSettingsChanged;
+        SceneManager.sceneLoaded += HandleSceneLoaded;
+        SceneManager.activeSceneChanged += HandleActiveSceneChanged;
+    }
+
+    private void Start()
+    {
+        // 첫 씬은 이 오브젝트가 생기기 전에 열렸으므로 여기서 한 번 처리
+        RefreshAudio();
     }
 
     private void OnDestroy()
     {
         GameSettings.Changed -= HandleSettingsChanged;
+        SceneManager.sceneLoaded -= HandleSceneLoaded;
+        SceneManager.activeSceneChanged -= HandleActiveSceneChanged;
         if (instance == this) instance = null;
+    }
+
+    private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
+    {
+        RefreshAudio();
+    }
+
+    private void HandleActiveSceneChanged(Scene from, Scene to)
+    {
+        GameSettings.FlushToServer();   // 씬을 옮기기 직전 변경은 기다리지 않고 저장
+    }
+
+    private static void RefreshAudio()
+    {
+        GameAudio.RouteUnassignedSources();
+        GameAudio.ApplyVolumes(GameSettings.Data);
+    }
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused) GameSettings.FlushToServer();
+    }
+
+    private void OnApplicationQuit()
+    {
+        GameSettings.FlushToServer();
     }
 
     private void HandleSettingsChanged()
@@ -88,6 +142,28 @@ public class GameSettingsRuntime : MonoBehaviour
     }
 
     private void Update()
+    {
+        RunQueuedActions();
+        GameSettings.Tick();
+        UpdateOverlay();
+    }
+
+    private static void RunQueuedActions()
+    {
+        while (true)
+        {
+            Action action;
+            lock (queueLock)
+            {
+                if (mainThreadQueue.Count == 0) return;
+                action = mainThreadQueue.Dequeue();
+            }
+            try { action(); }
+            catch (Exception e) { Debug.LogException(e); }
+        }
+    }
+
+    private void UpdateOverlay()
     {
         frameCount++;
         frameTime += Time.unscaledDeltaTime;

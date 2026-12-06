@@ -56,8 +56,10 @@ public class GameHud : MonoBehaviour
 
     [Header("스코어 및 프로필 UI")]
     public GameObject settingsButton;               // 설정 버튼 (게임 중 표시)
-    [Tooltip("상세 설정 창(GameSettingsPanel)을 여는 버튼. 비워 두면 설정 버튼 왼쪽에 '설정' 글자 버튼을 만든다.")]
+    [Tooltip("설정 팝업을 여는 버튼. 비워 두면 설정 버튼 왼쪽에 '설정' 글자 버튼을 만든다.")]
     public GameObject gameSettingsButton;           // 상세 설정 버튼 (게임 중 표시)
+    [Tooltip("게임 중 설정 팝업 전체 (Canvas > SettingPopup_BG). 비워 두면 코드로 그리는 설정 창(GameSettingsPanel)을 연다.")]
+    public GameObject settingsPopup;                // 게임 중 설정 팝업 (로비와 같은 디자인)
     public GameObject myStatusParent;               // 본인 상태 UI가 붙을 부모
     public GameObject myStatusItemPrefab;           // MyStatusItem 프리팹
     public GameObject scoreUI;                      // 상단 점수판 묶음
@@ -287,9 +289,17 @@ public class GameHud : MonoBehaviour
         });
     }
 
-    /// <summary>상세 설정 버튼: 지정된 게 없으면 설정 버튼 왼쪽에 만든다.</summary>
+    /// <summary>상세 설정 버튼: 지정된 게 없으면 설정 버튼 왼쪽에 만든다. 누르면 설정 팝업(없으면 GameSettingsPanel)을 연다.</summary>
     private void SetupGameSettingsButton()
     {
+        // 디자인된 설정 팝업 : 처음엔 닫아 두고, 팝업 안의 항목들을 설정 값에 연결한다.
+        if (settingsPopup != null)
+        {
+            settingsPopup.SetActive(false);
+            var popup = settingsPopup.transform.Find("SettingPopup");
+            SettingsPopupBinder.Attach(popup != null ? popup.gameObject : settingsPopup, true);
+        }
+
         if (gameSettingsButton == null && settingsButton != null)
         {
             var settingsRect = settingsButton.transform as RectTransform;
@@ -309,12 +319,21 @@ public class GameHud : MonoBehaviour
                 gameSettingsButton = btn.gameObject;
             }
         }
-        else if (gameSettingsButton != null)
+
+        if (gameSettingsButton != null)
         {
-            BindClick(gameSettingsButton, GameSettingsPanel.Open);
+            if (settingsPopup != null) BindClick(gameSettingsButton, OpenSettingsPopup);
+            else BindClick(gameSettingsButton, GameSettingsPanel.Open);
         }
 
         if (gameSettingsButton != null) gameSettingsButton.SetActive(false);
+    }
+
+    /// <summary>게임 중 설정 팝업 열기</summary>
+    public void OpenSettingsPopup()
+    {
+        if (settingsPopup != null) settingsPopup.SetActive(true);
+        else GameSettingsPanel.Open();
     }
 
     /// <summary>Button 이 있으면 onClick, 없으면 터치 즉시(HoldButton.Pressed)로 연결</summary>
