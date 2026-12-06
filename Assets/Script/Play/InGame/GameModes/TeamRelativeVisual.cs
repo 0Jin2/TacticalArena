@@ -30,6 +30,7 @@ public class TeamRelativeVisual : MonoBehaviour
     {
         var net = InGameNet.Instance;
         if (net != null) net.PlayersChanged += Apply;
+        GameSettings.Changed += ReapplyColor;
         Apply();
     }
 
@@ -37,6 +38,14 @@ public class TeamRelativeVisual : MonoBehaviour
     {
         var net = InGameNet.Instance;
         if (net != null) net.PlayersChanged -= Apply;
+        GameSettings.Changed -= ReapplyColor;
+    }
+
+    /// <summary>색약 모드가 바뀌면 같은 관계라도 다시 칠한다.</summary>
+    private void ReapplyColor()
+    {
+        applied = (TeamRelation)255;
+        Apply();
     }
 
     private void Update()

@@ -72,7 +72,7 @@ public class PlayerInput : MonoBehaviour
 #endif
         if (Mathf.Abs(move.x) < deadZone) move.x = 0f;
         if (Mathf.Abs(move.y) < deadZone) move.y = 0f;
-        MoveInput = move;
+        MoveInput = GameSettings.ApplyJoystickSensitivity(move);   // 설정의 조이스틱 감도
 
         // 2) 공격 (버튼 누르고 있는 동안)
         bool held = hud != null && hud.AttackHeld;

@@ -22,6 +22,9 @@ public class GameHud : MonoBehaviour
 {
     public static GameHud Instance { get; private set; }
 
+    /// <summary>조작 UI 배치 (왼손 모드·UI 크기)</summary>
+    public HudLayout Layout { get; private set; }
+
     // ── 입력 (PlayerInput 이 읽는다) ─────────────────────────────────────────
     public event Action OnJumpClicked;
     public event Action OnSkillClicked;
@@ -53,6 +56,8 @@ public class GameHud : MonoBehaviour
 
     [Header("스코어 및 프로필 UI")]
     public GameObject settingsButton;               // 설정 버튼 (게임 중 표시)
+    [Tooltip("상세 설정 창(GameSettingsPanel)을 여는 버튼. 비워 두면 설정 버튼 왼쪽에 '설정' 글자 버튼을 만든다.")]
+    public GameObject gameSettingsButton;           // 상세 설정 버튼 (게임 중 표시)
     public GameObject myStatusParent;               // 본인 상태 UI가 붙을 부모
     public GameObject myStatusItemPrefab;           // MyStatusItem 프리팹
     public GameObject scoreUI;                      // 상단 점수판 묶음
@@ -156,6 +161,7 @@ public class GameHud : MonoBehaviour
         HideAllModeUI();
         HideGameplayUI();
         if (settingsButton != null) settingsButton.SetActive(false);
+        SetupGameSettingsButton();
         if (myStatusParent != null) myStatusParent.SetActive(false);
         if (resultPanel != null) resultPanel.SetActive(false);
         if (myTeamWinImage != null) myTeamWinImage.SetActive(false);
@@ -170,6 +176,32 @@ public class GameHud : MonoBehaviour
 
         BindButtons();
         MoveHudToUiSortingLayer();
+        SetupLayout();
+    }
+
+    /// <summary>조작 UI 를 설정(왼손 모드·UI 크기 등)에 맞게 배치하는 HudLayout 연결</summary>
+    private void SetupLayout()
+    {
+        Layout = GetComponent<HudLayout>();
+        if (Layout == null) Layout = gameObject.AddComponent<HudLayout>();
+        Layout.Register(HudLayout.Joystick, joystick);
+        Layout.Register(HudLayout.Jump, jumpButton);
+        Layout.Register(HudLayout.Attack, attackButton);
+        Layout.Register(HudLayout.Reload, reloadButton);
+        Layout.Register(HudLayout.Skill, skillButton);
+        Layout.Register(HudLayout.Bomb, bombInteractButton);
+        Layout.Apply();
+
+        var stick = GetJoystick();
+        if (stick != null) FloatingJoystickZone.Create(stick, Layout);   // 조이스틱 방식 "유동"
+    }
+
+    /// <summary>이 모드에서 쓰는 조작 UI 인가 (버튼 배치 편집에 보일지)</summary>
+    public bool IsControlUsed(string key)
+    {
+        if (key == HudLayout.Skill) return flow == null || flow.Config == null || flow.Config.skillsEnabled;
+        if (key == HudLayout.Bomb) return BombMode.Instance != null;
+        return true;
     }
 
     /// <summary>
@@ -253,6 +285,36 @@ public class GameHud : MonoBehaviour
         {
             if (BombMode.Instance != null) BombMode.Instance.ToggleInteract();
         });
+    }
+
+    /// <summary>상세 설정 버튼: 지정된 게 없으면 설정 버튼 왼쪽에 만든다.</summary>
+    private void SetupGameSettingsButton()
+    {
+        if (gameSettingsButton == null && settingsButton != null)
+        {
+            var settingsRect = settingsButton.transform as RectTransform;
+            if (settingsRect != null)
+            {
+                var btn = GameSettingsPanel.CreateOpenButton(settingsRect.parent, "설정", new Vector2(150f, 80f), settingsRect.pivot, Vector2.zero);
+                var rect = (RectTransform)btn.transform;
+                rect.anchorMin = settingsRect.anchorMin;
+                rect.anchorMax = settingsRect.anchorMax;
+                rect.pivot = settingsRect.pivot;
+                // 설정 버튼의 왼쪽 옆, 세로 가운데를 맞춘다.
+                float gap = 16f;
+                float x = settingsRect.anchoredPosition.x - settingsRect.pivot.x * settingsRect.rect.width - gap - (1f - rect.pivot.x) * rect.sizeDelta.x;
+                float centerY = settingsRect.anchoredPosition.y + (0.5f - settingsRect.pivot.y) * settingsRect.rect.height;
+                float y = centerY - (0.5f - rect.pivot.y) * rect.sizeDelta.y;
+                rect.anchoredPosition = new Vector2(x, y);
+                gameSettingsButton = btn.gameObject;
+            }
+        }
+        else if (gameSettingsButton != null)
+        {
+            BindClick(gameSettingsButton, GameSettingsPanel.Open);
+        }
+
+        if (gameSettingsButton != null) gameSettingsButton.SetActive(false);
     }
 
     /// <summary>Button 이 있으면 onClick, 없으면 터치 즉시(HoldButton.Pressed)로 연결</summary>
@@ -537,6 +599,7 @@ public class GameHud : MonoBehaviour
         SetActive(attackButton, true);
         SetActive(reloadButton, true);
         SetActive(settingsButton, true);
+        SetActive(gameSettingsButton, true);
         SetActive(myStatusParent, true);
 
         // 스킬 버튼: 이 모드에서 스킬이 꺼져 있으면(FALL) 숨김

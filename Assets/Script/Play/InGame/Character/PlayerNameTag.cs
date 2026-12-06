@@ -31,12 +31,14 @@ public class PlayerNameTag : MonoBehaviour
         entity.WhenReady(_ => Refresh());
         var net = InGameNet.Instance;
         if (net != null) net.PlayersChanged += Refresh;
+        GameSettings.Changed += Refresh;   // 색약 모드
     }
 
     private void OnDestroy()
     {
         var net = InGameNet.Instance;
         if (net != null) net.PlayersChanged -= Refresh;
+        GameSettings.Changed -= Refresh;
     }
 
     public void Refresh()

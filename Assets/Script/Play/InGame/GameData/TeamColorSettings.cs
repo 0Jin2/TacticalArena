@@ -24,6 +24,16 @@ public class TeamColorSettings : ScriptableObject
     public Color enemyColor = new Color(1f, 0.35f, 0.35f, 1f);   // 상대 팀 (빨강)
     public Color unknownColor = Color.white;                     // 팀을 아직 모를 때 (예외 상황)
 
+    [Header("색약 모드: 적록 (빨강·초록 구분이 어려울 때)")]
+    public Color redGreenSelfColor = new Color(0.94f, 0.89f, 0.26f, 1f);    // 나 (밝은 노랑)
+    public Color redGreenAllyColor = new Color(0.34f, 0.71f, 0.91f, 1f);    // 같은 팀 (하늘색)
+    public Color redGreenEnemyColor = new Color(0.84f, 0.37f, 0f, 1f);      // 상대 팀 (주황)
+
+    [Header("색약 모드: 청황 (파랑·노랑 구분이 어려울 때)")]
+    public Color blueYellowSelfColor = new Color(1f, 1f, 1f, 1f);           // 나 (흰색)
+    public Color blueYellowAllyColor = new Color(0.2f, 0.85f, 0.85f, 1f);   // 같은 팀 (청록)
+    public Color blueYellowEnemyColor = new Color(0.95f, 0.25f, 0.45f, 1f); // 상대 팀 (진분홍)
+
     [Header("팀 이름")]
     public string team1Name = "1팀";  // 1팀 이름 (내부 이름 Red)
     public string team2Name = "2팀";  // 2팀 이름 (내부 이름 Blue)

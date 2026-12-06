@@ -23,6 +23,10 @@ public class SettingsManager : MonoBehaviour
     [Header("저장 버튼")]
     public Button saveButton;
 
+    [Header("설정 팝업 (자동 재장전·진동 등 GameSettings 항목)")]
+    [Tooltip("디자인된 설정 팝업. 비워 두면 씬에서 이름이 SettingPopup 인 오브젝트를 찾는다.")]
+    public GameObject settingsPopup;
+
     // 플레이어프랩스 키
     private const string PREF_FPS = "SETTINGS_FPS";
     private const string PREF_BGM = "SETTINGS_BGM";
@@ -37,6 +41,8 @@ public class SettingsManager : MonoBehaviour
         // 저장 버튼 안전 바인딩
         if (saveButton != null)
             saveButton.onClick.AddListener(OnSaveButtonClicked);
+
+        SetupSettingsPopup();
 
         // ✅ 슬라이더 값 바뀔 때마다 실시간 적용
         if (sliderBGM != null) sliderBGM.onValueChanged.AddListener(val => ApplySettings());
@@ -102,6 +108,9 @@ public class SettingsManager : MonoBehaviour
                 float bgm = row.ContainsKey("bgmVolume") ? float.Parse(row["bgmVolume"].ToString()) : 1.0f;
                 float sfx = row.ContainsKey("sfxVolume") ? float.Parse(row["sfxVolume"].ToString()) : 1.0f;
                 float master = row.ContainsKey("masterVolume") ? float.Parse(row["masterVolume"].ToString()) : 1.0f;
+
+                // 상세 설정 (자동 재장전·진동 등)
+                if (row.ContainsKey(GameSettings.SERVER_COLUMN)) GameSettings.LoadFromJson(row[GameSettings.SERVER_COLUMN].ToString());
                 SetSliderValue(sliderBGM, bgm);
                 SetSliderValue(sliderSFX, sfx);
                 SetSliderValue(sliderMaster, master);
@@ -215,6 +224,20 @@ public class SettingsManager : MonoBehaviour
         PlayerPrefs.SetFloat(PREF_SFX, sfx);
         PlayerPrefs.SetFloat(PREF_MASTER, master);
         PlayerPrefs.Save();
+    }
+
+    /// <summary>디자인된 설정 팝업의 항목들을 GameSettings 에 연결</summary>
+    void SetupSettingsPopup()
+    {
+        if (settingsPopup == null)
+        {
+            foreach (var t in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (t.name == "SettingPopup" && t.gameObject.scene == gameObject.scene) { settingsPopup = t.gameObject; break; }
+            }
+        }
+        if (settingsPopup != null) SettingsPopupBinder.Attach(settingsPopup);
+        else Debug.LogWarning("SettingsManager: 설정 팝업(SettingPopup)을 찾지 못했습니다.");
     }
 
     // Null-safe helper

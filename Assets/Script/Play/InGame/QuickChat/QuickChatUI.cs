@@ -112,7 +112,7 @@ public class QuickChatUI : MonoBehaviour
         openedList = manager.CurrentList;
         if (titleText != null) titleText.text = set.GetTitle(openedList);
 
-        Color background = TeamView.Settings != null ? TeamView.Settings.selfColor : Color.white;
+        Color background = TeamView.ColorOf(TeamRelation.Self);
         background.a = optionBackgroundAlpha;
 
         int count = set.CountOf(openedList);
