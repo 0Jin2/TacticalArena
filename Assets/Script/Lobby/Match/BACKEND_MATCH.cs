@@ -13,7 +13,8 @@ using GooglePlayGames;
 using GooglePlayGames.BasicApi;
 #endif
 
-public class BACKEND_MATCH : MonoBehaviour
+// 파티 기능은 BACKEND_MATCH_Party.cs 에 나눠 적었습니다. (같은 클래스를 두 파일로 나눔 = partial)
+public partial class BACKEND_MATCH : MonoBehaviour
 {
     public enum TacticalMatchMode
     {
@@ -138,6 +139,8 @@ public class BACKEND_MATCH : MonoBehaviour
         isPrimaryInstance = true;
         DontDestroyOnLoad(gameObject);
         RegisterMatchEvents();
+        RegisterPartyEvents();   // 파티(대기방 초대) 이벤트
+        PartyAwake();            // 로비 진입 감지 (경기 후 상태 정리 + 파티 다시 모으기)
         SetupPlayButton();
         SetMatchPanelVisible(false);
         SetPlayButtonLabel("플레이");
@@ -158,6 +161,7 @@ public class BACKEND_MATCH : MonoBehaviour
         {
             UpdateStageDisplay();
             CheckGameRoomGatherTimeout();
+            PartyUpdate();   // 로비 매칭 서버 접속 유지 + 경기 후 파티 다시 모으기
         }
 
         if (isPrimaryInstance && pollMatchEvents)
@@ -177,6 +181,7 @@ public class BACKEND_MATCH : MonoBehaviour
     {
         if (!isPrimaryInstance) return;
         if (instance == this) instance = null;
+        PartyOnDestroy();
         // Do not call Backend.Match.LeaveMatchMakingServer here. Scene transitions must not tear down
         // the persistent match connection before OnMatchInGameStart has been received.
         Debug.Log("[BACKEND_MATCH] Persistent controller destroyed.");
@@ -245,7 +250,7 @@ public class BACKEND_MATCH : MonoBehaviour
 
         // 로그인 확인은 기존 로그인 스크립트에서 처리한다.
         // 매칭 중에는 취소할 수 있어야 하므로 매칭 상태를 조건에 넣지 않는다.
-        playButton.interactable = !enteringGame;
+        playButton.interactable = !enteringGame && !partyMemberMatching;   // 파티원은 방장이 시작한 매칭을 취소할 수 없다
 
         Debug.Log(
             "[BACKEND_MATCH] Play Button interactable = "
@@ -344,14 +349,18 @@ public class BACKEND_MATCH : MonoBehaviour
         int gathered;
         if (shownStage == MatchStage.Entering) gathered = target;
         else if (shownStage == MatchStage.Matched) gathered = Mathf.Clamp(joinedGameSessionIds.Count, 1, target);
-        else gathered = 1;
+        else gathered = Mathf.Clamp(PartySizeForDisplay, 1, target);   // 찾는 중: 대기방(파티)에 있는 인원
         return gathered + " / " + target;
     }
 
     private void OnPlayButtonClicked()
     {
         Debug.Log("[BACKEND_MATCH] Main play button clicked.");
-        if (isMatchSearchActive || matchServerSocketRequested || matchServerAuthenticated || waitingRoomCreated || matchRequestSent)
+        if (PartyHandlesPlayButton()) return;   // 파티원: 매칭은 파티장만 시작할 수 있다
+
+        // 로비에서는 파티 초대를 받으려고 매칭 서버 접속을 계속 유지한다.
+        // 그래서 "접속 중"이 아니라 "매칭을 찾는 중"일 때만 버튼을 취소로 처리한다.
+        if (isMatchSearchActive || matchRequestSent)
         {
             Debug.Log("[BACKEND_MATCH] Match flow is active. Treating button click as cancellation.");
             CancelCurrentMatchSearch();
@@ -433,11 +442,9 @@ public class BACKEND_MATCH : MonoBehaviour
         cancellationRequested = false;
         enteringGame = false;
         gameStartHandled = false;
-        matchServerSocketRequested = false;
-        matchServerAuthenticated = false;
-        waitingRoomCreationRequested = false;
-        waitingRoomCreated = false;
+        // 매칭 서버 접속 / 대기방(파티) 상태는 실제 상태 그대로 둔다. (로비에서 미리 접속해 두고, 파티방이 있으면 그 방으로 매칭)
         matchRequestSent = false;
+        partyMemberMatching = false;
         selectedMatchCard = null;
         matchedRoomInfo = null;
         matchedCardInDate = null;
@@ -481,7 +488,12 @@ public class BACKEND_MATCH : MonoBehaviour
                       ", mode=" + selectedMatchCard.matchModeTypeName +
                       ", target players=" + selectedMatchCard.matchHeadCount);
 
-            RequestMatchMakingServerConnection();
+            CacheMatchCards(callback);   // 파티원이 매칭 카드를 찾을 수 있게 저장
+
+            // 로비에서 이미 매칭 서버에 접속해 있으면 바로 대기방 단계로 간다.
+            if (matchServerAuthenticated) ProceedToRoomAndRequest();
+            else if (matchServerSocketRequested) Debug.Log("[BACKEND_MATCH] Lobby match-server connection is in progress. Continuing after it completes.");
+            else RequestMatchMakingServerConnection();
         });
     }
 
@@ -580,7 +592,24 @@ public class BACKEND_MATCH : MonoBehaviour
                 LitJson.JsonData row = rows[index];
                 string inDate = ReadJsonField(row, "inDate");
                 if (!string.Equals(inDate, targetInDate.Trim(), StringComparison.Ordinal)) continue;
+                return TryParseMatchCardRow(row, out card);
+            }
+        }
+        catch (Exception exception)
+        {
+            Debug.LogError("[BACKEND_MATCH] Error parsing GetMatchList: " + exception);
+        }
+        return false;
+    }
 
+    // 매치 카드 한 줄을 읽는다. (TryFindMatchCard 와 파티 카드 저장에서 같이 사용)
+    private bool TryParseMatchCardRow(LitJson.JsonData row, out MatchCardInfo card)
+    {
+        card = null;
+        try
+        {
+            {
+                string inDate = ReadJsonField(row, "inDate");
                 string matchTypeText = ReadJsonField(row, "matchType");
                 string matchModeText = ReadJsonField(row, "matchModeType");
                 string headCountText = ReadJsonField(row, "matchHeadCount");
@@ -619,7 +648,7 @@ public class BACKEND_MATCH : MonoBehaviour
         }
         catch (Exception exception)
         {
-            Debug.LogError("[BACKEND_MATCH] Error parsing GetMatchList: " + exception);
+            Debug.LogError("[BACKEND_MATCH] Error parsing a match card row: " + exception);
         }
         return false;
     }
@@ -648,6 +677,8 @@ public class BACKEND_MATCH : MonoBehaviour
     {
         Backend.Match.OnJoinMatchMakingServer -= HandleJoinMatchMakingServer;
         Backend.Match.OnJoinMatchMakingServer += HandleJoinMatchMakingServer;
+        Backend.Match.OnLeaveMatchMakingServer -= HandleLeaveMatchMakingServer;
+        Backend.Match.OnLeaveMatchMakingServer += HandleLeaveMatchMakingServer;
         Backend.Match.OnMatchMakingRoomCreate -= HandleMatchMakingRoomCreate;
         Backend.Match.OnMatchMakingRoomCreate += HandleMatchMakingRoomCreate;
         Backend.Match.OnMatchMakingResponse -= HandleMatchMakingResponse;
@@ -698,21 +729,48 @@ public class BACKEND_MATCH : MonoBehaviour
         matchServerSocketRequested = false;
         if (args.ErrInfo.Category != ErrorCode.Success)
         {
-            FailMatchFlow("매칭 서버 인증에 실패했습니다.", args.ErrInfo.Reason);
+            matchServerAuthenticated = false;
+            PartyOnMatchServerConnection(false);
+            if (isMatchSearchActive && !cancellationRequested) FailMatchFlow("매칭 서버 인증에 실패했습니다.", args.ErrInfo.Reason);
+            else if (cancellationRequested) FinishCancellationLocally();
+            else Debug.LogWarning("[BACKEND_MATCH] Lobby match-server connection failed. It will retry later. " + args.ErrInfo.Reason);
             return;
         }
 
         matchServerAuthenticated = true;
-        if (cancellationRequested || !isMatchSearchActive)
+        PartyOnMatchServerConnection(true);
+
+        // 로비 접속(파티 초대 받기용)만 한 경우: 여기서 끝
+        if (!isMatchSearchActive && !cancellationRequested)
         {
-            Debug.Log("[BACKEND_MATCH] Match server connected after cancellation. Disconnecting cleanly.");
-            LeaveMatchMakingServerAndReset();
+            Debug.Log("[BACKEND_MATCH] Connected to the match server for the lobby (party invites).");
             return;
         }
 
-        if (waitingRoomCreationRequested || waitingRoomCreated)
+        if (cancellationRequested || !isMatchSearchActive)
         {
-            Debug.LogWarning("[BACKEND_MATCH] Waiting-room creation is already underway; duplicate request ignored.");
+            Debug.Log("[BACKEND_MATCH] Match server connected after cancellation. Keeping the lobby connection.");
+            FinishCancelKeepConnection();
+            return;
+        }
+
+        ProceedToRoomAndRequest();
+    }
+
+    // 매칭 서버에 접속된 상태에서: 대기방이 없으면 만들고, 있으면(파티방) 바로 매칭을 신청한다.
+    private void ProceedToRoomAndRequest()
+    {
+        if (cancellationRequested || !isMatchSearchActive) return;
+
+        if (waitingRoomCreated)
+        {
+            RequestMatchNow();
+            return;
+        }
+
+        if (waitingRoomCreationRequested)
+        {
+            Debug.Log("[BACKEND_MATCH] Waiting-room creation is already underway; the match request will follow.");
             return;
         }
 
@@ -721,35 +779,72 @@ public class BACKEND_MATCH : MonoBehaviour
         Backend.Match.CreateMatchRoom();
     }
 
+    // 매칭 서버 연결이 끊겼다 (직접 나간 경우 포함)
+    private void HandleLeaveMatchMakingServer(LeaveChannelEventArgs args)
+    {
+        Debug.Log("[BACKEND_MATCH] OnLeaveMatchMakingServer event received: " + (args != null && args.ErrInfo != null ? args.ErrInfo.Reason : ""));
+        matchServerSocketRequested = false;
+        matchServerAuthenticated = false;
+        waitingRoomCreationRequested = false;
+        waitingRoomCreated = false;
+        PartyOnMatchServerConnection(false);
+
+        // 매칭을 찾는 중에 끊겼으면 매칭을 멈춘다. (매칭 성사 뒤에는 인게임 서버로 진행하므로 상관없음)
+        if (isMatchSearchActive && !enteringGame && !rematchInProgress && !cancellationRequested)
+            FailMatchFlow("매칭 서버 연결이 끊어졌습니다.", "잠시 후 다시 시도해 주세요.");
+    }
+
     private void HandleMatchMakingRoomCreate(MatchMakingInteractionEventArgs args)
     {
         Debug.Log("[BACKEND_MATCH] OnMatchMakingRoomCreate event received: " + args.ErrInfo);
         waitingRoomCreationRequested = false;
         if (args.ErrInfo != ErrorCode.Success)
         {
-            FailMatchFlow("대기방 생성에 실패했습니다.", args.ErrInfo.ToString());
+            PartyOnRoomCreated(false);
+            if (isMatchSearchActive && !cancellationRequested) FailMatchFlow("대기방 생성에 실패했습니다.", args.ErrInfo.ToString());
+            else if (cancellationRequested) FinishCancelKeepConnection();
             return;
         }
 
         waitingRoomCreated = true;
+        PartyOnRoomCreated(true);   // 내가 방장인 대기방(파티방)이 생겼다
+
+        // 파티 초대용으로 만든 방: 매칭은 하지 않는다.
+        if (!isMatchSearchActive && !cancellationRequested) return;
+
         if (cancellationRequested || !isMatchSearchActive)
         {
-            Debug.Log("[BACKEND_MATCH] Waiting room was created after cancellation. Leaving immediately.");
-            LeaveWaitingRoomThenServer();
+            Debug.Log("[BACKEND_MATCH] Waiting room was created after cancellation.");
+            FinishCancelKeepConnection();
             return;
         }
 
+        RequestMatchNow();
+    }
+
+    // 대기방이 준비된 상태에서 매칭을 신청한다. (혼자면 혼자, 파티방이면 파티원과 같이)
+    private void RequestMatchNow()
+    {
         if (selectedMatchCard == null)
         {
-            FailMatchFlow("매치 카드 정보가 없습니다.", "대기방은 생성됐지만 선택된 카드 데이터가 null입니다.");
+            FailMatchFlow("매치 카드 정보가 없습니다.", "대기방은 준비됐지만 선택된 카드 데이터가 null입니다.");
+            return;
+        }
+
+        string partyProblem = CheckPartyCanMatch(selectedMatchCard);
+        if (!string.IsNullOrEmpty(partyProblem))
+        {
+            FailMatchFlow("파티로 매칭할 수 없습니다.", partyProblem);
             return;
         }
 
         matchRequestSent = true;
         SetPlayButtonLabel("매칭취소");
         AdvanceStage(MatchStage.Searching);   // 2단계: 상대 찾는 중
+        PartyBroadcastMatchStart();           // 파티원에게 "매칭 시작" 알림
         Debug.Log("[BACKEND_MATCH] Calling RequestMatchMaking. Type=" + selectedMatchCard.matchType +
-                  ", ModeType=" + selectedMatchCard.matchModeType + ", inDate=" + selectedMatchCard.inDate);
+                  ", ModeType=" + selectedMatchCard.matchModeType + ", inDate=" + selectedMatchCard.inDate +
+                  ", party=" + PartySizeForDisplay);
         Backend.Match.RequestMatchMaking(selectedMatchCard.matchType, selectedMatchCard.matchModeType, selectedMatchCard.inDate);
     }
 
@@ -760,6 +855,7 @@ public class BACKEND_MATCH : MonoBehaviour
 
         if (args.ErrInfo == ErrorCode.Match_InProgress)
         {
+            if (!isMatchSearchActive && IsPartyMember) BeginMemberMatching(null, null);   // 파티장이 매칭을 시작했다
             Debug.Log("[BACKEND_MATCH] Matchmaking request accepted. The server is searching for opponents.");
             if (!cancellationRequested && selectedMatchCard != null) AdvanceStage(MatchStage.Searching);
             return;
@@ -769,8 +865,13 @@ public class BACKEND_MATCH : MonoBehaviour
         {
             Debug.Log("[BACKEND_MATCH] Matchmaking cancellation confirmed by server.");
             matchRequestSent = false;
-            waitingRoomCreated = false;
-            LeaveMatchMakingServerAndReset();
+            if (partyMemberMatching)
+            {
+                EndMemberMatching("파티장이 매칭을 취소했어요.");
+                return;
+            }
+            PartyBroadcastMatchCancel();   // 파티원에게 "매칭 취소" 알림
+            FinishCancelKeepConnection();  // 매칭 서버 접속은 유지, 파티방이면 방도 유지
             return;
         }
 
@@ -780,12 +881,16 @@ public class BACKEND_MATCH : MonoBehaviour
             return;
         }
 
+        // 파티원: 파티장이 시작한 매칭이 성사됐다. (매칭 시작 알림을 놓쳤어도 여기서 따라간다)
+        if (IsPartyMember) BeginMemberMatching(args.MatchCardIndate, null);   // 이미 따라가는 중이면 성사된 카드로 모드만 확정
+        PartyRememberForAfterGame();   // 경기가 끝나고 로비에 돌아오면 파티를 다시 모은다
+
         // Match success wins a race against a cancellation request: the server has already matched us.
         cancellationRequested = false;
         isMatchSearchActive = true;
         matchRequestSent = false;
         enteringGame = true;
-        matchedCardInDate = string.IsNullOrEmpty(args.MatchCardIndate) ? selectedMatchCard.inDate : args.MatchCardIndate;
+        matchedCardInDate = string.IsNullOrEmpty(args.MatchCardIndate) ? (selectedMatchCard != null ? selectedMatchCard.inDate : string.Empty) : args.MatchCardIndate;
         matchedRoomInfo = args.RoomInfo;
         matchSuccessAt = Time.unscaledTime;
         sceneLoadCommitted = false;
@@ -809,6 +914,7 @@ public class BACKEND_MATCH : MonoBehaviour
                 Debug.Log("[BACKEND_MATCH] Leaving the matchmaking waiting room after match success.");
                 Backend.Match.LeaveMatchRoom();
                 waitingRoomCreated = false;
+                PartyOnLeftRoomForGame();
             }
         }
         catch (Exception exception)
@@ -1038,6 +1144,16 @@ public class BACKEND_MATCH : MonoBehaviour
         joinedGameSessionIds.Clear();
         joinedGameRecords.Clear();
 
+        // 파티로 매칭된 경우: 각자 혼자 다시 매칭하지 않고, 로비에서 파티를 다시 모은 뒤 파티장이 다시 시작한다.
+        if (PartyWasInLastMatch)
+        {
+            FinishCancellationLocally();
+            SetMatchStatus(GetModeDisplayName(selectedMode) + " 매칭", "-", "연결이 끊긴 플레이어가 있어 매칭이 취소됐어요.\n파티를 다시 모으는 중이에요.");
+            SetMatchPanelVisible(true);
+            PartyStartRestoreNow();
+            return;
+        }
+
         // 매칭은 계속 진행 중인 상태로 둔다. (이 사이에 버튼을 누르면 취소된다)
         isMatchSearchActive = true;
         currentOperationId++;
@@ -1163,9 +1279,15 @@ public class BACKEND_MATCH : MonoBehaviour
 
     private void CancelCurrentMatchSearch()
     {
-        if (!isMatchSearchActive && !matchServerSocketRequested && !matchServerAuthenticated && !waitingRoomCreated && !matchRequestSent)
+        if (!isMatchSearchActive && !matchRequestSent)
         {
             Debug.LogWarning("[BACKEND_MATCH] Cancel requested, but there is no active match search.");
+            return;
+        }
+
+        if (partyMemberMatching)
+        {
+            Debug.Log("[BACKEND_MATCH] Party members cannot cancel the host's matchmaking.");
             return;
         }
 
@@ -1183,26 +1305,51 @@ public class BACKEND_MATCH : MonoBehaviour
             return;
         }
 
-        if (waitingRoomCreated)
+        if (waitingRoomCreationRequested || matchServerSocketRequested)
         {
-            LeaveWaitingRoomThenServer();
+            Debug.Log("[BACKEND_MATCH] Waiting for the pending server event so the cancellation can be finished safely.");
             return;
         }
 
-        if (matchServerAuthenticated)
+        FinishCancelKeepConnection();
+    }
+
+    // 매칭 취소 마무리: 매칭 서버 접속은 유지한다. (로비에서 파티 초대를 받기 위해)
+    // 혼자 쓰던 대기방은 나가고, 파티방이면 파티가 유지되도록 그대로 둔다.
+    private void FinishCancelKeepConnection()
+    {
+        try
         {
-            LeaveMatchMakingServerAndReset();
-            return;
+            if (waitingRoomCreated && !PartyKeepsRoom)
+            {
+                Debug.Log("[BACKEND_MATCH] Leaving the solo waiting room (keeping the match-server connection).");
+                Backend.Match.LeaveMatchRoom();
+                waitingRoomCreated = false;
+                PartyOnRoomLeftByMe();
+            }
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("[BACKEND_MATCH] LeaveMatchRoom exception: " + exception.Message);
         }
 
-        if (!matchServerSocketRequested)
-        {
-            FinishCancellationLocally();
-        }
-        else
-        {
-            Debug.Log("[BACKEND_MATCH] Waiting for connection event so the pending server connection can be closed safely.");
-        }
+        Debug.Log("[BACKEND_MATCH] Match search state reset after cancellation (connection kept).");
+        isMatchSearchActive = false;
+        waitingRoomCreationRequested = false;
+        matchRequestSent = false;
+        cancellationRequested = false;
+        enteringGame = false;
+        gameStartHandled = false;
+        rematchInProgress = false;
+        partyMemberMatching = false;
+        matchSuccessAt = -1f;
+        selectedMatchCard = null;
+        matchedRoomInfo = null;
+        matchedCardInDate = null;
+        StopStages();
+        SetPlayButtonLabel(PartyIdlePlayLabel);
+        SetMatchPanelVisible(false);
+        UpdatePlayButtonInteractable();
     }
 
     private void LeaveWaitingRoomThenServer()
@@ -1253,12 +1400,13 @@ public class BACKEND_MATCH : MonoBehaviour
         cancellationRequested = false;
         enteringGame = false;
         rematchInProgress = false;
+        partyMemberMatching = false;
         matchSuccessAt = -1f;
         selectedMatchCard = null;
         matchedRoomInfo = null;
         matchedCardInDate = null;
         StopStages();
-        SetPlayButtonLabel("플레이");
+        SetPlayButtonLabel(PartyIdlePlayLabel);
         SetMatchPanelVisible(false);
         UpdatePlayButtonInteractable();
     }
@@ -1284,35 +1432,28 @@ public class BACKEND_MATCH : MonoBehaviour
         matchSuccessAt = -1f;
         try
         {
-            if (waitingRoomCreated)
+            // 혼자 쓰던 대기방은 나간다. 파티방은 파티가 유지되도록 남겨 둔다.
+            if (waitingRoomCreated && !PartyKeepsRoom)
             {
                 Backend.Match.LeaveMatchRoom();
                 waitingRoomCreated = false;
+                PartyOnRoomLeftByMe();
             }
         }
         catch (Exception exception)
         {
             Debug.LogWarning("[BACKEND_MATCH] Cleanup LeaveMatchRoom exception: " + exception.Message);
         }
-        try
-        {
-            if (matchServerSocketRequested || matchServerAuthenticated)
-                Backend.Match.LeaveMatchMakingServer();
-        }
-        catch (Exception exception)
-        {
-            Debug.LogWarning("[BACKEND_MATCH] Cleanup LeaveMatchMakingServer exception: " + exception.Message);
-        }
+        // 매칭 서버 접속은 유지한다. (로비에서 파티 초대를 받기 위해. 끊겨 있으면 로비가 다시 접속한다)
 
-        matchServerSocketRequested = false;
-        matchServerAuthenticated = false;
         waitingRoomCreationRequested = false;
-        waitingRoomCreated = false;
         enteringGame = false;
         gameStartHandled = false;
         rematchInProgress = false;
         cancellationRequested = false;
-        SetPlayButtonLabel("플레이");
+        partyMemberMatching = false;
+        PartyOnMatchFailed();
+        SetPlayButtonLabel(PartyIdlePlayLabel);
         SetMatchStatus("매칭 오류", "-", userMessage + "\n" + detail);
         SetMatchPanelVisible(true);
         UpdatePlayButtonInteractable();

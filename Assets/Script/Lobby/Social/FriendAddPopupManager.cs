@@ -44,10 +44,12 @@ public class FriendAddPopupManager : MonoBehaviour
         string targetNickname = friendNicknameInput.text.Trim();
         Debug.Log($"[DEBUG] 입력된 닉네임: {targetNickname}");
 
-        // 1. 닉네임 유효성 검사 (한글/영문 2~8자, 띄어쓰기/특수기호 불가)
+        // 1. 닉네임 입력 확인
+        //    (예전에는 "한글/영문만" 규칙으로 걸러서 숫자가 들어간 실제 닉네임(예: Test1234)을 찾지 못했다.
+        //     닉네임이 실제로 있는지는 아래에서 뒤끝 서버가 확인하므로, 여기서는 비었는지만 본다)
         if (!IsValidNickname(targetNickname))
         {
-            ShowInfoMessage("닉네임은 한글/영문 2~8자, 띄어쓰기/기호 없이 입력하세요.");
+            ShowInfoMessage("친구로 추가할 닉네임을 입력하세요.");
             return;
         }
 
@@ -58,7 +60,9 @@ public class FriendAddPopupManager : MonoBehaviour
             return;
         }
 
-        Backend.Social.GetUserInfoByNickName(targetNickname, userInfoCallback =>
+        GameSettingsRuntime.Ensure();
+        // 뒤끝 응답은 다른 스레드에서 올 수 있어서, 화면(안내 팝업)을 다루는 처리는 메인 스레드로 넘긴다.
+        Backend.Social.GetUserInfoByNickName(targetNickname, userInfoCallback => GameSettingsRuntime.RunOnMainThread(() =>
         {
             if (userInfoCallback.IsSuccess())
             {
@@ -75,14 +79,15 @@ public class FriendAddPopupManager : MonoBehaviour
             }
             else
             {
-                ShowInfoMessage("닉네임 실존하지 않습니다.");
+                Debug.LogWarning("[FriendAdd] 닉네임 검색 실패: " + userInfoCallback);
+                ShowInfoMessage("닉네임이 실존하지 않습니다.");
             }
-        });
+        }));
     }
 
     private void SendFriendRequest(string friendInDate)
     {
-        Backend.Friend.RequestFriend(friendInDate, friendCallback =>
+        Backend.Friend.RequestFriend(friendInDate, friendCallback => GameSettingsRuntime.RunOnMainThread(() =>
         {
             if (friendCallback.IsSuccess())
             {
@@ -91,20 +96,33 @@ public class FriendAddPopupManager : MonoBehaviour
             }
             else
             {
-                ShowInfoMessage("친구 신청 실패");
+                // 실패 이유를 알려 준다 (콘솔 로그에도 남김)
+                Debug.LogWarning("[FriendAdd] 친구 신청 실패: " + friendCallback);
+                ShowInfoMessage(GetRequestFailMessage(friendCallback));
             }
-        });
+        }));
+    }
+
+    // 뒤끝 친구 요청 실패 코드 → 안내 문구
+    private string GetRequestFailMessage(BackendReturnObject bro)
+    {
+        string status = bro.GetStatusCode();
+        if (status == "409") return "이미 친구 신청을 보냈거나 이미 친구입니다.";
+        if (status == "412") return "친구 목록 또는 신청 목록이 가득 찼습니다.";
+        if (status == "403") return "친구 기능이 꺼져 있습니다. (뒤끝 콘솔 > 소셜 관리 > 최대 친구 수 확인)";
+        if (status == "404") return "닉네임이 실존하지 않습니다.";
+        return "친구 신청 실패 (" + status + ")";
     }
 
     private void FetchSentRequests()
     {
-        Backend.Friend.GetSentRequestList(sentRequestCallback =>
+        Backend.Friend.GetSentRequestList(sentRequestCallback => GameSettingsRuntime.RunOnMainThread(() =>
         {
             if (sentRequestCallback.IsSuccess())
             {
-                FindObjectOfType<FriendRequestManager>()?.FetchReceivedRequests();
+                FindFirstObjectByType<FriendRequestManager>()?.FetchReceivedRequests();
             }
-        });
+        }));
     }
 
     private void ShowInfoMessage(string message)
@@ -120,10 +138,8 @@ public class FriendAddPopupManager : MonoBehaviour
 
     private bool IsValidNickname(string nickname)
     {
-        // 2~8자, 한글/영문만, 띄어쓰기X, 기호X
+        // 비어 있지 않고, 띄어쓰기가 없으면 검색한다. (실제 닉네임인지는 뒤끝 서버가 확인)
         if (string.IsNullOrEmpty(nickname)) return false;
-        if (nickname.Length < 2 || nickname.Length > 8) return false;
-        Regex regex = new Regex(@"^[가-힣a-zA-Z]{2,8}$");
-        return regex.IsMatch(nickname);
+        return !Regex.IsMatch(nickname, @"\s");
     }
 }

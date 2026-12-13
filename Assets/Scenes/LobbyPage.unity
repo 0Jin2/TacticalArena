@@ -26909,7 +26909,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uC628\uB77C\uC778 \uCE5C\uAD6C"
+  m_text: "\uCE5C\uAD6C \uBAA9\uB85D"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: e99c0226eb81eaa42aff4481ecea480a, type: 2}
   m_sharedMaterial: {fileID: 6863213272030148619, guid: e99c0226eb81eaa42aff4481ecea480a, type: 2}
@@ -83639,6 +83639,7 @@ GameObject:
   - component: {fileID: 13974698732490760}
   - component: {fileID: 478546352409930926}
   - component: {fileID: 897749668146622823}
+  - component: {fileID: 880805366196139493}
   m_Layer: 5
   m_Name: PartyPanel
   m_TagString: Untagged
@@ -89908,6 +89909,7 @@ GameObject:
   - component: {fileID: 160875838570102335}
   - component: {fileID: 852793990048374089}
   - component: {fileID: 662973442948543609}
+  - component: {fileID: 49884855079306417}
   m_Layer: 5
   m_Name: PartyInviteReceived_BG
   m_TagString: Untagged
@@ -119818,6 +119820,7 @@ GameObject:
   - component: {fileID: 347480864850418420}
   - component: {fileID: 216305434492215075}
   - component: {fileID: 896663060273999935}
+  - component: {fileID: 541386791991604419}
   m_Layer: 5
   m_Name: Notice_BG
   m_TagString: Untagged
@@ -126345,6 +126348,7 @@ GameObject:
   - component: {fileID: 770054373666296820}
   - component: {fileID: 838434581583257118}
   - component: {fileID: 731141407320499590}
+  - component: {fileID: 162395026841388874}
   m_Layer: 5
   m_Name: PartyInvite_BG
   m_TagString: Untagged
@@ -149457,6 +149461,75 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ffe4c91a872b4de6b9645bc5702cc5b1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UIClickBlocker
+--- !u!114 &541386791991604419
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 751089354553975395}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9aa11f020f2a4372aa99d90bb0a7ac0b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::NoticeEventPopup
+  noticeContent: {fileID: 801275078101199045}
+  eventContent: {fileID: 143521534789906249}
+  todayHideToggle: {fileID: 618811388948515157}
+--- !u!114 &880805366196139493
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 466614950366566188}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3269ae3edbe94ad0ae1ec9b4a3dbb73f, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PartyPanelUI
+  headerText: {fileID: 425760121982525551}
+  leaveButton: {fileID: 302561699451785426}
+  memberSlots:
+  - {fileID: 832554323901227645}
+  - {fileID: 483380382930125178}
+  - {fileID: 410725919393621479}
+  - {fileID: 229569741658679805}
+--- !u!114 &162395026841388874
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 804761608030281955}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eb2b7610151148378ec8ee95d3c3dc14, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PartyInvitePopupUI
+  guideText: {fileID: 41538098305034925}
+  nicknameInput: {fileID: 841758027468392113}
+  nicknameInviteButton: {fileID: 891392036191384436}
+  friendHeaderText: {fileID: 28065032874986759}
+  friendTemplate: {fileID: 547386740644439618}
+  emptyText: {fileID: 677646689196298169}
+--- !u!114 &49884855079306417
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 521388175327381049}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a402a712044e45359cf83e77a3b99676, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PartyInviteReceivedUI
+  messageText: {fileID: 570572736489742909}
+  acceptButton: {fileID: 582305765800446930}
+  declineButton: {fileID: 204580789876184501}
+  timerFill: {fileID: 630679546062313778}
+  timerText: {fileID: 38283239367513839}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

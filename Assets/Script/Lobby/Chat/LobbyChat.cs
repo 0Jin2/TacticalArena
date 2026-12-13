@@ -76,6 +76,15 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
         public Color Color;
     }
 
+    // 다른 스크립트(파티 등)가 로비 채팅에 [안내] 줄을 띄울 때 쓰는 현재 채팅창
+    private static LobbyChat current;
+
+    /// <summary>로비 채팅에 [안내] 한 줄 추가 (로비 채팅이 없으면 아무 일도 안 함)</summary>
+    public static void PostNotice(string text)
+    {
+        if (current != null && !string.IsNullOrEmpty(text)) current.AddNotice(text);
+    }
+
     private readonly List<ChatLine> lines = new List<ChatLine>();
     private readonly Stack<TMP_Text> pool = new Stack<TMP_Text>();
 
@@ -101,6 +110,7 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
 
     private void Awake()
     {
+        current = this;
         if (liftTarget == null) liftTarget = transform as RectTransform;
         if (liftTarget != null) liftBasePosition = liftTarget.anchoredPosition;
 
@@ -137,6 +147,7 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
 
     private void OnDestroy()
     {
+        if (current == this) current = null;
         GameSettings.Changed -= ApplyChatSetting;
         DisposeClient();
     }
