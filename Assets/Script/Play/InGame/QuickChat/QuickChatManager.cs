@@ -234,6 +234,9 @@ public class QuickChatManager : MonoBehaviour
         PlayerEntity entity = PlayerEntity.Get(sender.SessionId);
         if (entity == null || !entity.IsPresent) return;   // 캐릭터가 없으면 기록 줄만 표시
 
+        // 같은 사람의 이모트와 겹치지 않게 숨긴다 (나중 것이 보임)
+        if (EmoteManager.Instance != null) EmoteManager.Instance.HideEmote(sender.SessionId);
+
         QuickChatBubble bubble;
         if (!bubbles.TryGetValue(sender.SessionId, out bubble) || bubble == null)
         {
@@ -244,6 +247,13 @@ public class QuickChatManager : MonoBehaviour
         Color bubbleColor = color;
         bubbleColor.a = bubbleAlpha;
         bubble.Show(entity, text, bubbleColor, bubbleSeconds);
+    }
+
+    /// <summary>이 사람의 퀵 메시지 말풍선을 바로 숨긴다 (이모트가 새로 뜰 때)</summary>
+    public void HideBubble(uint sessionId)
+    {
+        QuickChatBubble bubble;
+        if (bubbles.TryGetValue(sessionId, out bubble) && bubble != null) bubble.gameObject.SetActive(false);
     }
 
     private static Sprite IconOf(string characterId)

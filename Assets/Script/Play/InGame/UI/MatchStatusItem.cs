@@ -17,6 +17,8 @@ public class MatchStatusItem : MonoBehaviour
     public GameObject deadOverlay;     // 죽었을 때 덮이는 표시
     [Tooltip("(선택) 연결이 끊긴 유저일 때 켜지는 표시")]
     public GameObject offlineOverlay;  // (선택) 연결이 끊긴 유저 표시
+    [Tooltip("[신고] 버튼. 내 칸에서는 숨겨진다. 누르면 신고 창(PlayerReportPopup)이 열린다")]
+    public Button reportButton;        // [신고] 버튼
 
     public uint SessionId { get; private set; }
 
@@ -35,6 +37,19 @@ public class MatchStatusItem : MonoBehaviour
         if (deathText != null) deathText.text = "0";
         if (deadOverlay != null) deadOverlay.SetActive(false);
         if (offlineOverlay != null) offlineOverlay.SetActive(false);
+
+        // [신고] 버튼 : 나를 뺀 모든 유저 칸에만
+        if (reportButton != null)
+        {
+            reportButton.gameObject.SetActive(!isLocal);
+            reportButton.onClick.RemoveAllListeners();
+            if (!isLocal)
+            {
+                string nickname = player.Nickname;
+                bool ally = player.Team == TeamView.LocalTeam;
+                reportButton.onClick.AddListener(() => PlayerReportPopup.Open(nickname, ally, icon));
+            }
+        }
     }
 
     public void UpdateKillDeath(int kills, int deaths)

@@ -11,6 +11,8 @@ using UnityEngine.UI;
 //   - 접힌 상태 : 최근 메시지 1~2줄만 보이는 얇은 바. 누르면 펼쳐진다.
 //   - 펼친 상태 : 메시지 목록 + 입력창 + 전송 버튼 + 닫기 버튼
 //   - 내 메시지는 노란색, 다른 유저는 흰색, 공지·안내는 하늘색
+//   - 유저 메시지 한 줄 = [프로필] 닉네임 [신고] + 메시지 (LobbyChatRow). 내 메시지에는 [신고]가 없다.
+//   - [신고]를 누르면 채팅 신고 창(PlayerReportPopup, 채팅 관련 사유만)이 열린다. → 뒤끝 1:1 문의(신고)로 접수
 //   - 메시지 줄은 최대 maxMessages 개만 유지하고, 지운 줄은 다시 사용한다. (풀링)
 //   - 모바일 키보드가 올라오면 채팅창을 키보드 높이만큼 위로 올린다.
 //
@@ -43,7 +45,8 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
     [SerializeField] private Button closeButton;           // 채팅창 접기
     [SerializeField] private ScrollRect scrollRect;        // 메시지 목록 스크롤
     [SerializeField] private RectTransform messageContent; // 메시지 줄이 쌓이는 곳
-    [SerializeField] private TMP_Text messageTemplate;     // 메시지 한 줄 원본 (꺼 둔 상태로 둔다)
+    [SerializeField] private TMP_Text messageTemplate;     // 공지·안내 한 줄 원본 (꺼 둔 상태로 둔다)
+    [SerializeField] private LobbyChatRow rowTemplate;     // 유저 메시지 한 줄 원본 (프로필 + 닉네임 + [신고] + 메시지, 꺼 둔 상태)
     [SerializeField] private TMP_InputField inputField;    // 입력창
     [SerializeField] private Button sendButton;            // 전송 버튼
 
@@ -72,7 +75,9 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
     {
         public ulong Index;
         public string Tag;
-        public TMP_Text Text;
+        public TMP_Text Text;        // 공지·안내 줄
+        public LobbyChatRow Row;     // 유저 메시지 줄
+        public string Preview;       // 접힌 바에 보여 줄 글자
         public Color Color;
     }
 
@@ -87,6 +92,7 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
 
     private readonly List<ChatLine> lines = new List<ChatLine>();
     private readonly Stack<TMP_Text> pool = new Stack<TMP_Text>();
+    private readonly Stack<LobbyChatRow> rowPool = new Stack<LobbyChatRow>();
 
     private BackndChat.ChatClient chatClient;
     private string myNickname;
@@ -118,6 +124,7 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
         if (parentCanvas != null) rootCanvas = parentCanvas.rootCanvas;
 
         if (messageTemplate != null) messageTemplate.gameObject.SetActive(false);
+        if (rowTemplate != null) rowTemplate.gameObject.SetActive(false);
 
         if (collapsedBar != null) collapsedBar.onClick.AddListener(() => SetExpanded(true));
         if (closeButton != null) closeButton.onClick.AddListener(() => SetExpanded(false));
@@ -359,7 +366,46 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
 
     private void AddChatMessage(BackndChat.MessageInfo message)
     {
-        AddLine(FormatMessage(message), ColorOf(message), message.Index, message.Tag);
+        // 공지(운영자 메시지)이거나 줄 견본이 없으면 예전처럼 글자 한 줄
+        if (rowTemplate == null || messageContent == null || message.MessageType == BackndChat.MESSAGE_TYPE.SYSTEM_MESSAGE)
+        {
+            AddLine(FormatMessage(message), ColorOf(message), message.Index, message.Tag);
+            return;
+        }
+
+        bool followBottom = scrollRect == null || scrollRect.verticalNormalizedPosition <= 0.01f;
+
+        LobbyChatRow row = rowPool.Count > 0 ? rowPool.Pop() : Instantiate(rowTemplate, messageContent);
+        row.transform.SetAsLastSibling();
+        bool mine = message.GamerName == myNickname;
+        BackndChat.MessageInfo captured = message;
+        row.Set(Escape(message.GamerName), Escape(message.Message), ColorOf(message), !mine, () => ReportMessage(captured, row));
+        row.gameObject.SetActive(true);
+
+        Color color = ColorOf(message);
+        lines.Add(new ChatLine { Index = message.Index, Tag = message.Tag, Row = row, Preview = FormatMessage(message), Color = color });
+
+        while (lines.Count > Mathf.Max(1, maxMessages)) RemoveLineAt(0);
+
+        RefreshPreview();
+        if (followBottom) scrollToBottomPending = true;
+    }
+
+    // 채팅 줄의 [신고] → 채팅 신고 창 (채팅 관련 사유만)
+    private void ReportMessage(BackndChat.MessageInfo message, LobbyChatRow row)
+    {
+        if (message == null) return;
+        var target = new PlayerReportPopup.ChatTarget
+        {
+            Nickname = message.GamerName,
+            Message = message.Message,
+            Time = message.Time,
+            Channel = message.ChannelGroup + "/" + message.ChannelName + "/" + message.ChannelNumber,
+            Index = message.Index,
+            Tag = message.Tag,
+            Icon = row != null ? row.ProfileSprite : null,
+        };
+        if (!PlayerReportPopup.OpenChat(target)) AddNotice("신고 창을 열지 못했어요.");
     }
 
     private void AddNotice(string text)
@@ -380,7 +426,7 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
         item.color = color;
         item.gameObject.SetActive(true);
 
-        lines.Add(new ChatLine { Index = index, Tag = tag, Text = item, Color = color });
+        lines.Add(new ChatLine { Index = index, Tag = tag, Text = item, Preview = text, Color = color });
 
         while (lines.Count > Mathf.Max(1, maxMessages)) RemoveLineAt(0);
 
@@ -397,6 +443,11 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
         {
             line.Text.gameObject.SetActive(false);
             pool.Push(line.Text);
+        }
+        if (line.Row != null)
+        {
+            line.Row.gameObject.SetActive(false);
+            rowPool.Push(line.Row);
         }
     }
 
@@ -430,7 +481,7 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
         {
             if (builder.Length > 0) builder.Append('\n');
             builder.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(lines[i].Color)).Append('>');
-            builder.Append(lines[i].Text.text);
+            builder.Append(lines[i].Preview);
             builder.Append("</color>");
         }
         previewText.text = builder.ToString();
@@ -527,7 +578,9 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
         int i = FindLine(messageInfo.Index, messageInfo.Tag);
         if (i < 0) return;
 
-        lines[i].Text.text = FormatMessage(messageInfo);
+        lines[i].Preview = FormatMessage(messageInfo);
+        if (lines[i].Text != null) lines[i].Text.text = lines[i].Preview;
+        if (lines[i].Row != null) lines[i].Row.SetMessage(Escape(messageInfo.Message));
         RefreshPreview();
     }
 

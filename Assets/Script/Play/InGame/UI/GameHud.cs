@@ -914,6 +914,7 @@ public class GameHud : MonoBehaviour
             Sprite icon = catalog != null ? catalog.GetIcon(p.CharacterId) : null;
             item.Setup(icon, p.Nickname, state.GetKills(p.SessionId), state.GetDeaths(p.SessionId));
             item.SetNicknameColor(TeamView.ColorOf(p));      // 나 노랑 / 같은 팀 파랑 / 상대 팀 빨강
+            item.SetReportTarget(p.Nickname, p.IsLocal, p.Team == TeamView.LocalTeam);   // 나를 뺀 유저 줄에 [신고] 버튼
         }
     }
 

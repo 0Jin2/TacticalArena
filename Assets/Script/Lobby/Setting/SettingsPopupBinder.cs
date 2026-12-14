@@ -94,7 +94,7 @@ public class SettingsPopupBinder : MonoBehaviour
 
         // 계정
         BindButton("Coupon", OpenCoupon);
-        BindButton("CustomerCenter", OpenCustomerCenter);
+        if (!inGame) BindButton("CustomerCenter", OpenCustomerCenter);   // 고객센터는 로비에만 있음
         BindButton("Terms", OpenTerms);
 
         GameSettings.Changed += Refresh;
@@ -162,7 +162,7 @@ public class SettingsPopupBinder : MonoBehaviour
         else Notice("쿠폰 입력 창을 찾지 못했어요.");
     }
 
-    /// <summary>고객센터 : 뒤끝 1:1 문의 창 (BackendPlus Question UI)</summary>
+    /// <summary>고객센터 : 로비의 고객센터 창 (보낸 문의는 뒤끝 콘솔 > 1:1 문의에 올라감)</summary>
     private void OpenCustomerCenter()
     {
         if (!LoggedIn)
@@ -170,7 +170,7 @@ public class SettingsPopupBinder : MonoBehaviour
             Notice("로그인 후 문의할 수 있어요.");
             return;
         }
-        BackendPlus.Question.OpenUI();
+        if (!CustomerCenterPopup.Open()) Notice("고객센터는 로비에서 이용할 수 있어요.");
     }
 
     /// <summary>이용약관 : 뒤끝 콘솔 > 정책 관리에 등록한 이용약관 주소를 연다.</summary>
