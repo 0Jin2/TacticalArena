@@ -1,0 +1,105 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f2145df8509c4f82b02807b733e660aa, type: 3}
+  m_Name: ItemIconDatabase
+  m_EditorClassIdentifier: Assembly-CSharp::ItemIconDatabase
+  fallbackIcon: {fileID: 21300000, guid: e91f7e64b5ee9419998ac9dd5660982a, type: 3}
+  adminMailIcon: {fileID: 21300000, guid: e91f7e64b5ee9419998ac9dd5660982a, type: 3}
+  couponMailIcon: {fileID: 21300000, guid: 25da9ef2fd86b4e43996bc8e74c36f67, type: 3}
+  rankMailIcon: {fileID: 21300000, guid: 340c609d66ab7f846833b38e90264b10, type: 3}
+  standardColor: {r: 0.86, g: 0.84, b: 0.78, a: 1}
+  rareColor: {r: 0.38, g: 0.62, b: 1, a: 1}
+  epicColor: {r: 0.72, g: 0.45, b: 1, a: 1}
+  legendColor: {r: 1, g: 0.74, b: 0.25, a: 1}
+  icons:
+  - key: gold
+    icon: {fileID: 21300000, guid: 08926b6e197ad7c46a0fa4338b695ec6, type: 3}
+  - key: jem
+    icon: {fileID: 21300000, guid: db20c776565b9754cad762df4dd411ab, type: 3}
+  - key: pass_xp
+    icon: {fileID: 21300000, guid: 25da9ef2fd86b4e43996bc8e74c36f67, type: 3}
+  - key: user_exp
+    icon: {fileID: 0}
+  - key: icon_chulwoo
+    icon: {fileID: 21300000, guid: 5778bc17240c2c64f9f8059ba6ef7720, type: 3}
+  - key: icon_jinhyuk
+    icon: {fileID: 21300000, guid: 560e1f2cec5491a47ad6a788616304c9, type: 3}
+  - key: icon_seohee
+    icon: {fileID: 21300000, guid: 236a0649c3c0d4e45a7681600e378d9f, type: 3}
+  - key: icon_jairo
+    icon: {fileID: 21300000, guid: 89be681b2ba6e1141826e9ab454a0381, type: 3}
+  - key: icon_mirei
+    icon: {fileID: 21300000, guid: 4c49a79ef8dd9a244bf1e60681e5471b, type: 3}
+  - key: icon_leon
+    icon: {fileID: 21300000, guid: 8c94b24721c932c46bc3acb68cff7e8e, type: 3}
+  - key: icon_rubell
+    icon: {fileID: 21300000, guid: 87e05c01edcc40145bac1da72b98fb14, type: 3}
+  - key: frame_basic
+    icon: {fileID: 21300000, guid: 25ab7a8d7164c0a4ca3aed1a7a6da6df, type: 3}
+  - key: emote_laugh
+    icon: {fileID: 21300000, guid: d95654a23c3842b49b2a86e4e33ac9c4, type: 3}
+  - key: emote_joy
+    icon: {fileID: 21300000, guid: 5759387fa7f360d46b1d29d0354bbe88, type: 3}
+  - key: emote_love
+    icon: {fileID: 21300000, guid: 888032988037f1a4b901fc6558a605f3, type: 3}
+  - key: emote_cool
+    icon: {fileID: 21300000, guid: 16fd78dee1073f04e829befa01539001, type: 3}
+  - key: emote_cry
+    icon: {fileID: 21300000, guid: bce1d0ca88e90ea41a4171fec7034216, type: 3}
+  - key: emote_angry
+    icon: {fileID: 21300000, guid: ed78690fbf742cf4e808bfd0c105b3f9, type: 3}
+  - key: char_chulwoo
+    icon: {fileID: 21300000, guid: 5778bc17240c2c64f9f8059ba6ef7720, type: 3}
+  - key: char_jinhyuk
+    icon: {fileID: 21300000, guid: 560e1f2cec5491a47ad6a788616304c9, type: 3}
+  - key: char_seohee
+    icon: {fileID: 21300000, guid: 236a0649c3c0d4e45a7681600e378d9f, type: 3}
+  - key: char_jairo
+    icon: {fileID: 21300000, guid: 89be681b2ba6e1141826e9ab454a0381, type: 3}
+  - key: char_mirei
+    icon: {fileID: 21300000, guid: 4c49a79ef8dd9a244bf1e60681e5471b, type: 3}
+  - key: char_leon
+    icon: {fileID: 21300000, guid: 8c94b24721c932c46bc3acb68cff7e8e, type: 3}
+  - key: char_rubell
+    icon: {fileID: 21300000, guid: 87e05c01edcc40145bac1da72b98fb14, type: 3}
+  - key: cskin_chulwoo_basic
+    icon: {fileID: 21300000, guid: 5778bc17240c2c64f9f8059ba6ef7720, type: 3}
+  - key: cskin_jinhyuk_basic
+    icon: {fileID: 21300000, guid: 560e1f2cec5491a47ad6a788616304c9, type: 3}
+  - key: cskin_seohee_basic
+    icon: {fileID: 21300000, guid: 236a0649c3c0d4e45a7681600e378d9f, type: 3}
+  - key: cskin_jairo_basic
+    icon: {fileID: 21300000, guid: 89be681b2ba6e1141826e9ab454a0381, type: 3}
+  - key: cskin_mirei_basic
+    icon: {fileID: 21300000, guid: 4c49a79ef8dd9a244bf1e60681e5471b, type: 3}
+  - key: cskin_leon_basic
+    icon: {fileID: 21300000, guid: 8c94b24721c932c46bc3acb68cff7e8e, type: 3}
+  - key: cskin_rubell_basic
+    icon: {fileID: 21300000, guid: 87e05c01edcc40145bac1da72b98fb14, type: 3}
+  - key: cskin_chulwoo_rare
+    icon: {fileID: 21300000, guid: 5778bc17240c2c64f9f8059ba6ef7720, type: 3}
+  - key: cskin_rubell_legend
+    icon: {fileID: 21300000, guid: 87e05c01edcc40145bac1da72b98fb14, type: 3}
+  - key: wskin_chulwoo_basic
+    icon: {fileID: 21300000, guid: aaa881d20bfc8ac4ab8eb23c10428b44, type: 3}
+  - key: wskin_jinhyuk_basic
+    icon: {fileID: 21300000, guid: 745326d1a1e166345a213c4176a73291, type: 3}
+  - key: wskin_seohee_basic
+    icon: {fileID: 21300000, guid: 574fd4f5b8191c34aa27796476d2fbf1, type: 3}
+  - key: wskin_jairo_basic
+    icon: {fileID: 21300000, guid: f248f5ac41f42464caa5b278dd3071ab, type: 3}
+  - key: wskin_mirei_basic
+    icon: {fileID: 21300000, guid: 668a5a1c2614fba42aead86a5e2ef6ee, type: 3}
+  - key: wskin_leon_basic
+    icon: {fileID: 21300000, guid: 04526342b744c1944beeb80489e9d99f, type: 3}
+  - key: wskin_rubell_basic
+    icon: {fileID: 21300000, guid: 3135ea7d8f11a4a4a86a7f1e0e7beab3, type: 3}

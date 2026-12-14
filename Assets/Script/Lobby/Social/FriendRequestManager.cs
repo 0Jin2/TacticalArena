@@ -13,6 +13,12 @@ public class FriendRequestManager : MonoBehaviour
     private List<FriendData> friendRequestList = new List<FriendData>();
     private HashSet<string> nicknameSet = new HashSet<string>();
 
+    // 친구 요청 탭을 열 때마다 받은 요청을 불러온다 (로비의 ! 표시를 보고 들어왔을 때 목록이 보이도록)
+    private void OnEnable()
+    {
+        FetchReceivedRequests();
+    }
+
     // 중복 검사
     public bool IsFriendRequestExists(string nickname)
     {
@@ -64,6 +70,7 @@ public class FriendRequestManager : MonoBehaviour
             if (result.IsSuccess())
             {
                 Debug.Log($"✅ 친구 요청 수락 성공: {inDate}");
+                GameSettingsRuntime.RunOnMainThread(FriendAlarm.RequestHandled);   // ! 표시용 요청 수 줄이기
                 RemoveFriendRequest(inDate);
 
                 // ✅ 친구 목록 갱신을 위해 FetchFriendList() 강제 호출
@@ -117,6 +124,10 @@ public class FriendRequestManager : MonoBehaviour
 
                 friendRequestList.Clear();
                 nicknameSet.Clear();
+                UpdateFriendRequestUI();   // 남은 요청이 없으면 예전 줄도 지워지도록
+
+                int pendingCount = FriendAlarm.CountRows(receivedRequestCallback);
+                GameSettingsRuntime.RunOnMainThread(() => FriendAlarm.SetCount(pendingCount));   // ! 표시용 요청 수
 
                 foreach (JsonData request in rows)
                 {

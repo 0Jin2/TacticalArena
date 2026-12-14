@@ -394,4 +394,57 @@ public class UserInfoManager : MonoBehaviour
             }
         });
     }
+
+    /// <summary>
+    /// 골드와 젬을 한 번에 더한다. (서버 호출 2번 : 현재 값 읽기 1 + 저장 1)
+    /// 우편 보상처럼 골드와 젬을 같이 줄 때, AddGold + AddJem 을 따로 부르는 것(4번)보다 호출이 적다.
+    /// </summary>
+    public void AddCurrency(int goldAmount, int jemAmount, Action onSuccess = null, Action onFail = null)
+    {
+        Backend.GameData.GetMyData(USER_CURRENCY_TABLE, new Where(), 1, result =>
+        {
+            if (!result.IsSuccess())
+            {
+                Debug.LogError("재화 읽기 실패: " + result.GetErrorCode());
+                onFail?.Invoke();
+                return;
+            }
+
+            var rows = result.FlattenRows();
+            int currentGold = 0, currentJem = 0;
+            if (rows.Count > 0)
+            {
+                int.TryParse(rows[0]["gold"].ToString(), out currentGold);
+                int.TryParse(rows[0]["jem"].ToString(), out currentJem);
+            }
+
+            int newGold = currentGold + goldAmount;
+            int newJem = currentJem + jemAmount;
+
+            Param param = new Param();
+            param.Add("gold", newGold);
+            param.Add("jem", newJem);
+
+            Backend.GameData.Update(USER_CURRENCY_TABLE, new Where(), param, updateResult =>
+            {
+                if (updateResult.IsSuccess())
+                {
+                    gold = newGold;
+                    jem = newJem;
+                    // 화면 글자는 메인 스레드에서 바꾼다
+                    GameSettingsRuntime.RunOnMainThread(() =>
+                    {
+                        UpdateCurrencyUI(gold, jem);
+                        onCurrencyChanged?.Invoke(gold, jem);
+                        onSuccess?.Invoke();
+                    });
+                }
+                else
+                {
+                    Debug.LogError("재화 저장 실패: " + updateResult.GetErrorCode());
+                    onFail?.Invoke();
+                }
+            });
+        });
+    }
 }

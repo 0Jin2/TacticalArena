@@ -22,20 +22,14 @@ public class ServerManager : MonoBehaviour
         }
     }
 
-    public GameObject postNotification;
-    public Button postCloseButton; // ✅ Post UI 닫기 버튼 참조
+    // 우편(새 우편 표시, 목록 확인)은 MailService / MailBadge / MailboxUI 가 담당합니다.
+    // 여기서는 실시간 알림이 오면 MailService 에 알려 주기만 합니다.
 
     private Queue<Action> mainThreadQueue = new Queue<Action>();
 
     private void Start()
     {
         ConnectToNotificationServer();
-        CheckForNewPosts();
-
-        if (postCloseButton != null)
-        {
-            postCloseButton.onClick.AddListener(OnPostClose); // ✅ 버튼 클릭 시 실행되도록 설정
-        }
     }
 
     private void Update()
@@ -44,12 +38,6 @@ public class ServerManager : MonoBehaviour
         {
             mainThreadQueue.Dequeue().Invoke();
         }
-    }
-
-    private void OnPostClose()
-    {
-        Debug.Log("📩 Post UI 닫기 버튼 클릭됨 - 최신 우편 상태 확인 시작");
-        CheckForNewPosts();
     }
 
     private void ConnectToNotificationServer()
@@ -70,6 +58,7 @@ public class ServerManager : MonoBehaviour
         Backend.Notification.OnReceivedFriendRequest = () =>
         {
             Debug.Log("🔔 친구 요청 도착! UI 갱신 요청");
+            FriendAlarm.NotifyNewRequest(); // 친구 버튼에 ! 표시
             mainThreadQueue.Enqueue(() => FindObjectOfType<FriendRequestManager>()?.FetchReceivedRequests());
         };
 
@@ -88,73 +77,30 @@ public class ServerManager : MonoBehaviour
         Backend.Notification.OnReceivedUserPost = () =>
         {
             Debug.Log("📨 새로운 우편이 도착했습니다!");
-            postNotification.SetActive(true); // 우편 알림 활성화
-            mainThreadQueue.Enqueue(() => CheckForNewPosts()); // 우편 리스트 갱신
+            MailService.NotifyNewPost(); // 서버에 묻지 않고 새 우편 표시만 켬
         };
-    }
 
-    private void CheckForNewPosts()
-    {
-        Debug.Log("📩 CheckForNewPosts() 실행 - 우편 목록 확인 시작");
-
-        bool hasNewPost = false;
-
-        // 관리자 우편 조회
-        Backend.UPost.GetPostList(PostType.Admin, 100, callback =>
+        // 콘솔에서 관리자 우편을 보냈을 때 (바로 보내기 / 예약 / 반복)
+        Backend.Notification.OnNewPostCreated = (repeatType, text1, text2, text3) =>
         {
-            if (callback.IsSuccess())
-            {
-                var posts = callback.GetReturnValuetoJSON()["postList"];
-                hasNewPost |= posts.Count > 0;
-                Debug.Log($"📩 관리자 우편 개수: {posts.Count}개");
-            }
-            else
-            {
-                Debug.LogError($"❌ 관리자 우편 조회 실패: {callback.GetErrorCode()} - {callback.GetMessage()}");
-            }
+            Debug.Log("📨 새 관리자 우편 알림 (" + repeatType + ")");
+            MailService.NotifyNewPost(); // 서버에 묻지 않고 새 우편 표시만 켬
+        };
 
-            // ✅ 즉시 알림 상태 반영
-            UpdateNotificationStatus(hasNewPost);
-        });
-
-        // 쿠폰 우편 조회
-        Backend.UPost.GetPostList(PostType.Coupon, 100, callback =>
-        {
-            if (callback.IsSuccess())
-            {
-                var posts = callback.GetReturnValuetoJSON()["postList"];
-                hasNewPost |= posts.Count > 0;
-                Debug.Log($"📩 쿠폰 우편 개수: {posts.Count}개");
-            }
-            else
-            {
-                Debug.LogError($"❌ 쿠폰 우편 조회 실패: {callback.GetErrorCode()} - {callback.GetMessage()}");
-            }
-
-            // ✅ 즉시 알림 상태 반영
-            UpdateNotificationStatus(hasNewPost);
-        });
-    }
-
-    public void UpdateNotificationStatus(bool hasNewPost)
-    {
-        if (postNotification != null)
-        {
-            postNotification.SetActive(hasNewPost);
-            Debug.Log($"🔔 postNotification 상태 업데이트: {(hasNewPost ? "활성화" : "비활성화")}");
-        }
-        else
-        {
-            Debug.LogError("❌ postNotification이 null입니다. Unity Inspector에서 설정되어 있는지 확인하세요.");
-        }
+        // 콘솔에서 새 공지사항 / 이벤트를 올렸을 때 → 공지 버튼에 ! 표시 (서버에 묻지 않음)
+        Backend.Notification.OnNewNoticeCreated = (text1, text2) => NoticeEventPopup.NotifyNewPost();
+        Backend.Notification.OnNewEventCreated = (text1, text2) => NoticeEventPopup.NotifyNewPost();
     }
 
     private void OnDestroy()
     {
-        Backend.Notification.OnReceivedFriendRequest = null;
+        // 게임 화면에 가 있어도 친구 요청 ! 표시는 켜지도록 표시만 하는 알림으로 바꿔 둔다
+        Backend.Notification.OnReceivedFriendRequest = () => FriendAlarm.NotifyNewRequest();
         Backend.Notification.OnAcceptedFriendRequest = null;
         Backend.Notification.OnRejectedFriendRequest = null;
         Backend.Notification.OnReceivedUserPost = null;
+        // OnNewPostCreated / OnNewNoticeCreated / OnNewEventCreated 는 지우지 않는다
+        // (게임 화면에 있어도 ! 표시가 켜지도록. 받는 쪽은 씬이 바뀌어도 남아 있는 static 코드)
     }
 
     private void OnApplicationQuit()

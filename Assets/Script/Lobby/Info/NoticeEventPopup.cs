@@ -20,6 +20,8 @@ using UnityEngine.UI;
 //       이미 끝난 이벤트는 빼고 보여 준다.
 //   - 왼쪽 목록에서 글을 누르면 오른쪽에 제목 · 날짜 · 배너 이미지 · 내용 · [자세히 보기] 링크가 나온다.
 //   - 처음 보는 글에는 NEW 표시 (본 글은 이 기기에 기억)
+//   - 로비 상단 공지 버튼의 ! 표시 : 안 읽은 공지/이벤트가 있으면 켜진다. (AlarmBadge 가 HasUnread 를 보고 켬)
+//       콘솔에서 새 공지/이벤트를 올리면 실시간 알림으로 서버에 묻지 않고 바로 켜진다.
 //   - 자동 팝업 : 앱을 켜고 로비에 처음 들어왔을 때, 글이 하나라도 있으면 자동으로 열린다.
 //                 [오늘 하루 보지 않기]를 체크하면 오늘은 자동으로 열리지 않는다. (상단 공지 아이콘으로는 언제든 열 수 있음)
 //
@@ -96,6 +98,48 @@ public class NoticeEventPopup : MonoBehaviour
     private static bool loading;
     private static event Action ListsLoaded;
     private static bool autoOpenedThisRun;
+    private static bool pendingNew;          // 실시간 알림으로 새 공지/이벤트가 왔다는 표시
+
+    /// <summary>안 읽은 공지/이벤트 상태가 바뀌었을 때 (로비 공지 버튼의 ! 표시용)</summary>
+    public static event Action UnreadChanged;
+
+    /// <summary>안 읽은 공지/이벤트가 있는가</summary>
+    public static bool HasUnread
+    {
+        get
+        {
+            if (pendingNew) return true;
+            if (notices != null) foreach (var entry in notices) if (!IsRead(entry.InDate)) return true;
+            if (events != null) foreach (var entry in events) if (!IsRead(entry.InDate)) return true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 로비에 들어올 때 부른다 (AlarmBadge). 목록이 아직 없을 때만 불러온다.
+    /// (자동 팝업이 이미 불러왔거나 불러오는 중이면 서버에 다시 묻지 않는다)
+    /// </summary>
+    public static void CheckOnLobbyEnter()
+    {
+        if (!IsLoggedIn()) return;
+        LoadLists(false, RaiseUnread);
+    }
+
+    /// <summary>뒤끝 실시간 알림 "새 공지/이벤트" 때 부른다. 어느 스레드에서 불러도 된다.</summary>
+    public static void NotifyNewPost()
+    {
+        GameSettingsRuntime.RunOnMainThread(() =>
+        {
+            pendingNew = true;
+            loadedAt = -9999f;   // 다음에 팝업을 열면 서버에서 새로 불러오기
+            RaiseUnread();
+        });
+    }
+
+    private static void RaiseUnread()
+    {
+        UnreadChanged?.Invoke();
+    }
 
     private Tab noticeTab;
     private Tab eventTab;
@@ -249,7 +293,9 @@ public class NoticeEventPopup : MonoBehaviour
             if (waiting > 0) return;
             loading = false;
             loadedAt = Time.unscaledTime;
+            if (!noticeFailed || !eventFailed) pendingNew = false;   // 새 글은 이제 목록에 NEW 로 들어 있음
             ListsLoaded?.Invoke();
+            RaiseUnread();
         };
 
         GameSettingsRuntime.Ensure();
@@ -649,5 +695,6 @@ public class NoticeEventPopup : MonoBehaviour
         if (all.Count > 100) all.RemoveRange(0, all.Count - 100);
         PlayerPrefs.SetString(ReadKey, string.Join("|", all));
         PlayerPrefs.Save();
+        RaiseUnread();
     }
 }
