@@ -88,7 +88,6 @@ public class SettingsPopupBinder : MonoBehaviour
         BindOnOff("BackgroundMute", d => d.muteInBackground, (d, v) => d.muteInBackground = v);
 
         // 알림 · 소셜
-        BindOnOff("Chat", d => d.chatEnabled, (d, v) => d.chatEnabled = v);
         BindOnOff("PartyInvite", d => d.partyInvite, (d, v) => d.partyInvite = v);
         BindOnOff("PushAlarm", d => d.pushAlarm, (d, v) => d.pushAlarm = v);
 

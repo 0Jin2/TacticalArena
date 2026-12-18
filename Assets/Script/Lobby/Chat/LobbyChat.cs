@@ -13,6 +13,7 @@ using UnityEngine.UI;
 //   - 내 메시지는 노란색, 다른 유저는 흰색, 공지·안내는 하늘색
 //   - 유저 메시지 한 줄 = [프로필] 닉네임 [신고] + 메시지 (LobbyChatRow). 내 메시지에는 [신고]가 없다.
 //   - [신고]를 누르면 채팅 신고 창(PlayerReportPopup, 채팅 관련 사유만)이 열린다. → 뒤끝 1:1 문의(신고)로 접수
+//   - 다른 유저의 프로필 그림을 누르면 그 유저의 프로필 창(UserProfilePopup)이 열린다. (친구 추가 / 차단 / 신고)
 //   - 메시지 줄은 최대 maxMessages 개만 유지하고, 지운 줄은 다시 사용한다. (풀링)
 //   - 모바일 키보드가 올라오면 채팅창을 키보드 높이만큼 위로 올린다.
 //
@@ -27,9 +28,10 @@ using UnityEngine.UI;
 //   - 자동 입장이 안 되는 설정이라면 아래 openChannelGroup / openChannelName 에 채널 이름을 넣어 두면
 //     연결 후 joinWaitSeconds 초 뒤에 직접 입장을 요청한다.
 //
-//  설정 > 계정 > 채팅 (켜기/끄기)
-//   - 끄기 : 채팅 바·채팅창을 숨기고 채팅 서버 연결을 끊는다. (메시지를 받지도 보내지도 않음)
-//   - 켜기 : 다시 보이고 채팅 서버에 연결한다.
+//  차단 (뒤끝챗 차단 목록 = 서버에 저장)
+//   - Block / Unblock 으로 차단·해제를 요청하고, 결과는 BlockChanged 로 알려 준다.
+//   - 차단한 유저의 메시지는 채팅창에 보이지 않는다. (차단하는 순간 이미 보이던 줄도 지운다)
+//   - 설정 > 차단 목록(BlockListPopup)은 GetBlockedNames 로 목록을 받아 보여 주고, 거기서 해제할 수 있다.
 //
 //  배치: 로비 Canvas 아래 LobbyChat 오브젝트 (중첩 캔버스 포함)
 // ─────────────────────────────────────────────────────────────────────────────
@@ -79,6 +81,7 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
         public LobbyChatRow Row;     // 유저 메시지 줄
         public string Preview;       // 접힌 바에 보여 줄 글자
         public Color Color;
+        public string Gamer;         // 보낸 유저 닉네임 (유저 메시지만)
     }
 
     // 다른 스크립트(파티 등)가 로비 채팅에 [안내] 줄을 띄울 때 쓰는 현재 채팅창
@@ -105,7 +108,13 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
     private float connectStartTime;
     private bool joinRequested;
 
-    private bool chatOn = true;   // 설정 > 채팅 이 켜져 있는가
+    // 차단 목록 (뒤끝챗 서버 목록과 같게 유지)
+    private readonly HashSet<string> blocked = new HashSet<string>();
+    private string pendingBlockName;     // 결과를 기다리는 차단 요청
+    private string pendingUnblockName;   // 결과를 기다리는 차단 해제 요청
+
+    /// <summary>차단 / 차단 해제 결과 (닉네임, 성공 여부, 안내 문구)</summary>
+    public static event Action<string, bool, string> BlockChanged;
 
     private Canvas rootCanvas;
     private Vector2 liftBasePosition;
@@ -141,53 +150,17 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
         statusText = connectingText;
         SetExpanded(false);
         RefreshPreview();
-
-        GameSettings.Changed += ApplyChatSetting;
     }
 
     private void Start()
     {
-        chatOn = GameSettings.Data.chatEnabled;
-        if (chatOn) Connect();
-        else HideChat();
+        Connect();
     }
 
     private void OnDestroy()
     {
         if (current == this) current = null;
-        GameSettings.Changed -= ApplyChatSetting;
         DisposeClient();
-    }
-
-    // 설정 > 채팅 켜기/끄기가 바뀌었을 때
-    private void ApplyChatSetting()
-    {
-        bool on = GameSettings.Data.chatEnabled;
-        if (on == chatOn) return;
-        chatOn = on;
-
-        if (!on)
-        {
-            HideChat();
-            DisposeClient();
-            return;
-        }
-
-        // 다시 켜기 : 화면을 보이고 새로 연결
-        disposed = false;
-        hasChannel = false;
-        joinRequested = false;
-        statusText = connectingText;
-        SetExpanded(false);
-        RefreshPreview();
-        Connect();
-    }
-
-    private void HideChat()
-    {
-        if (inputField != null) inputField.DeactivateInputField();
-        if (expandedPanel != null) expandedPanel.SetActive(false);
-        if (collapsedBar != null) collapsedBar.gameObject.SetActive(false);
     }
 
     private void OnApplicationQuit()
@@ -317,11 +290,6 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
 
     private void SetExpanded(bool expanded)
     {
-        if (!chatOn)
-        {
-            HideChat();
-            return;
-        }
         if (expandedPanel != null) expandedPanel.SetActive(expanded);
         if (collapsedBar != null) collapsedBar.gameObject.SetActive(!expanded);
 
@@ -373,17 +341,22 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
             return;
         }
 
+        // 차단한 유저의 메시지는 보여 주지 않는다
+        if (!string.IsNullOrEmpty(message.GamerName) && blocked.Contains(message.GamerName)) return;
+
         bool followBottom = scrollRect == null || scrollRect.verticalNormalizedPosition <= 0.01f;
 
         LobbyChatRow row = rowPool.Count > 0 ? rowPool.Pop() : Instantiate(rowTemplate, messageContent);
         row.transform.SetAsLastSibling();
         bool mine = message.GamerName == myNickname;
         BackndChat.MessageInfo captured = message;
-        row.Set(Escape(message.GamerName), Escape(message.Message), ColorOf(message), !mine, () => ReportMessage(captured, row));
+        row.Set(Escape(message.GamerName), Escape(message.Message), ColorOf(message), !mine,
+                () => ReportMessage(captured, row),
+                mine ? (Action)null : () => OpenProfile(captured, row));
         row.gameObject.SetActive(true);
 
         Color color = ColorOf(message);
-        lines.Add(new ChatLine { Index = message.Index, Tag = message.Tag, Row = row, Preview = FormatMessage(message), Color = color });
+        lines.Add(new ChatLine { Index = message.Index, Tag = message.Tag, Row = row, Preview = FormatMessage(message), Color = color, Gamer = message.GamerName });
 
         while (lines.Count > Mathf.Max(1, maxMessages)) RemoveLineAt(0);
 
@@ -395,7 +368,22 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
     private void ReportMessage(BackndChat.MessageInfo message, LobbyChatRow row)
     {
         if (message == null) return;
-        var target = new PlayerReportPopup.ChatTarget
+        if (!PlayerReportPopup.OpenChat(MakeChatTarget(message, row))) AddNotice("신고 창을 열지 못했어요.");
+    }
+
+    // 채팅 줄의 프로필 그림 → 그 유저의 프로필 창 (친구 추가 / 차단 / 신고)
+    private void OpenProfile(BackndChat.MessageInfo message, LobbyChatRow row)
+    {
+        if (message == null || string.IsNullOrEmpty(message.GamerName)) return;
+        Sprite icon = row != null ? row.ProfileSprite : null;
+        Sprite frame = row != null ? row.FrameSprite : null;
+        if (!UserProfilePopup.Open(message.GamerName, icon, frame, MakeChatTarget(message, row)))
+            AddNotice("프로필 창을 열지 못했어요.");
+    }
+
+    private static PlayerReportPopup.ChatTarget MakeChatTarget(BackndChat.MessageInfo message, LobbyChatRow row)
+    {
+        return new PlayerReportPopup.ChatTarget
         {
             Nickname = message.GamerName,
             Message = message.Message,
@@ -405,7 +393,85 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
             Tag = message.Tag,
             Icon = row != null ? row.ProfileSprite : null,
         };
-        if (!PlayerReportPopup.OpenChat(target)) AddNotice("신고 창을 열지 못했어요.");
+    }
+
+    // ── 차단 ────────────────────────────────────────────────────────────────
+
+    /// <summary>차단한 유저 닉네임 목록 (복사본). 채팅 서버에 연결되지 않았으면 null</summary>
+    public static List<string> GetBlockedNames()
+    {
+        if (current == null || current.chatClient == null) return null;
+        return new List<string>(current.blocked);
+    }
+
+    /// <summary>이 유저를 차단했는가</summary>
+    public static bool IsBlocked(string gamerName)
+    {
+        return current != null && !string.IsNullOrEmpty(gamerName) && current.blocked.Contains(gamerName);
+    }
+
+    /// <summary>차단 요청 (채팅 서버에 연결되어 있지 않으면 false). 결과는 BlockChanged 로 온다.</summary>
+    public static bool Block(string gamerName)
+    {
+        if (current == null || current.chatClient == null || string.IsNullOrEmpty(gamerName)) return false;
+        current.pendingBlockName = gamerName;
+        current.chatClient.SendAddBlockGamer(gamerName);
+        return true;
+    }
+
+    /// <summary>차단 해제 요청 (채팅 서버에 연결되어 있지 않으면 false). 결과는 BlockChanged 로 온다.</summary>
+    public static bool Unblock(string gamerName)
+    {
+        if (current == null || current.chatClient == null || string.IsNullOrEmpty(gamerName)) return false;
+        current.pendingUnblockName = gamerName;
+        current.chatClient.SendRemoveBlockGamer(gamerName);
+        return true;
+    }
+
+    // 서버의 차단 목록을 그대로 가져온다
+    private void SyncBlockList()
+    {
+        if (chatClient == null) return;
+        try
+        {
+            List<string> list = chatClient.GetBlockGamers();
+            if (list == null) return;
+            blocked.Clear();
+            foreach (string name in list)
+                if (!string.IsNullOrEmpty(name)) blocked.Add(name);
+        }
+        catch (Exception e)
+        {
+            Debug.LogWarning($"[LobbyChat] 차단 목록을 읽지 못했어요: {e.Message}");
+        }
+    }
+
+    // 차단한 유저의 줄을 채팅창에서 지운다
+    private void RemoveLinesOf(string gamerName)
+    {
+        for (int i = lines.Count - 1; i >= 0; i--)
+        {
+            if (lines[i].Gamer == gamerName) RemoveLineAt(i);
+        }
+        RefreshPreview();
+    }
+
+    private void FinishBlock(string gamerName, bool nowBlocked, bool ok, string message)
+    {
+        if (string.IsNullOrEmpty(gamerName)) return;
+        if (ok)
+        {
+            if (nowBlocked)
+            {
+                blocked.Add(gamerName);
+                RemoveLinesOf(gamerName);
+            }
+            else
+            {
+                blocked.Remove(gamerName);
+            }
+        }
+        if (BlockChanged != null) BlockChanged(gamerName, ok, message);
     }
 
     private void AddNotice(string text)
@@ -525,6 +591,7 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
         channelNumber = channelInfo.ChannelNumber;
 
         ClearLines();
+        SyncBlockList();
 
         // 입장 전에 오갔던 메시지를 먼저 보여 준다.
         if (channelInfo.Messages != null)
@@ -596,11 +663,54 @@ public class LobbyChat : MonoBehaviour, BackndChat.IChatClientListener
         RefreshPreview();
     }
 
-    public void OnSuccess(BackndChat.SUCCESS_MESSAGE success, object param) { }
+    public void OnSuccess(BackndChat.SUCCESS_MESSAGE success, object param)
+    {
+        if (success == BackndChat.SUCCESS_MESSAGE.ADD_BLOCK_PLAYER)
+        {
+            string name = pendingBlockName;
+            pendingBlockName = null;
+            SyncBlockList();
+            FinishBlock(name, true, true, "차단했어요. 이 유저의 채팅이 보이지 않아요.");
+        }
+        else if (success == BackndChat.SUCCESS_MESSAGE.REMOVE_BLOCK_PLAYER)
+        {
+            string name = pendingUnblockName;
+            pendingUnblockName = null;
+            SyncBlockList();
+            FinishBlock(name, false, true, "차단을 해제했어요.");
+        }
+    }
 
     public void OnError(BackndChat.ERROR_MESSAGE error, object param)
     {
         Debug.LogWarning($"[LobbyChat] 채팅 오류: {error}");
+
+        // 차단 / 차단 해제 결과는 프로필 창에서 알려 준다
+        switch (error)
+        {
+            case BackndChat.ERROR_MESSAGE.ALREADY_BLOCK_PLAYER:
+                {
+                    string name = pendingBlockName;
+                    pendingBlockName = null;
+                    FinishBlock(name, true, true, "이미 차단한 유저예요.");
+                    return;
+                }
+            case BackndChat.ERROR_MESSAGE.FAILED_ADD_BLOCK_PLAYER:
+                {
+                    string name = pendingBlockName;
+                    pendingBlockName = null;
+                    FinishBlock(name, true, false, "차단하지 못했어요. 잠시 후 다시 시도해 주세요.");
+                    return;
+                }
+            case BackndChat.ERROR_MESSAGE.FAILED_REMOVE_BLOCK_PLAYER:
+                {
+                    string name = pendingUnblockName;
+                    pendingUnblockName = null;
+                    FinishBlock(name, false, false, "차단을 해제하지 못했어요. 잠시 후 다시 시도해 주세요.");
+                    return;
+                }
+        }
+
         AddNotice(ErrorToText(error, param));
     }
 

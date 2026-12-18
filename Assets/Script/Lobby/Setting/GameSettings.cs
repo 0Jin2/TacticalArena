@@ -70,7 +70,6 @@ public class GameSettingsData
     public List<HudSlot> hudLayout = new List<HudSlot>();   // 버튼 배치 편집 결과 (없으면 기본 배치)
 
     // 알림 · 소셜 (계정 탭)
-    public bool chatEnabled = true;         // 로비 채팅 사용
     public bool partyInvite = true;         // 파티 초대 받기 (파티 기능이 생기면 이 값을 확인)
     public bool pushAlarm = true;           // 푸시 알림 받기
 }
