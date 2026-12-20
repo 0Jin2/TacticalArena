@@ -26,4 +26,28 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/PlayScene/BOMB.unity
     guid: 4adee2050c7a5904a95143092412f3f1
+  - enabled: 1
+    path: Assets/Scenes/PlayScene/Maps/TDM_A_Foundry.unity
+    guid: 84be27e9027d4b1eb097d766ec1dd121
+  - enabled: 1
+    path: Assets/Scenes/PlayScene/Maps/TDM_B_Rooftops.unity
+    guid: 9be39218efcf46188312140788d6d05f
+  - enabled: 1
+    path: Assets/Scenes/PlayScene/Maps/BOMB_A_Port.unity
+    guid: 8cbd5c69d5f64e9db8a377a4327511b3
+  - enabled: 1
+    path: Assets/Scenes/PlayScene/Maps/BOMB_B_Outpost.unity
+    guid: 43c3b1485e5f4885939d7b17c2deae56
+  - enabled: 1
+    path: Assets/Scenes/PlayScene/Maps/CTF_A_Temple.unity
+    guid: 4f4c7893bb11494e9981a9c43eb2e176
+  - enabled: 1
+    path: Assets/Scenes/PlayScene/Maps/CTF_B_NeonMarket.unity
+    guid: 27a4e74d80824ae0b8da7ffe018c2a50
+  - enabled: 1
+    path: Assets/Scenes/PlayScene/Maps/FALL_A_OrbitDeck.unity
+    guid: d197bf81f08745ccaa17b27b9f1197a6
+  - enabled: 1
+    path: Assets/Scenes/PlayScene/Maps/FALL_B_SkyFortress.unity
+    guid: 095c61c9216a4cb89b1e754a2b8e9da7
   m_configObjects: {}
