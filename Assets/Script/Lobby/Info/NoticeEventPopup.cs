@@ -14,9 +14,8 @@ using UnityEngine.UI;
 // NoticeEventPopup : 로비의 공지사항 · 이벤트 팝업
 //
 //   - 뒤끝 콘솔 > 공지사항 / 이벤트에 "공개"로 등록한 글을 불러와서 보여 준다.
-//       공지사항 탭 : Backend.Notice.NoticeListV2  (글이 없으면 옛 방식 NoticeList 로 한 번 더 확인)
-//       이벤트 탭   : Backend.Event.EventListV2    (글이 없으면 옛 방식 EventList 로 한 번 더 확인)
-//       ※ 지금 뒤끝 콘솔(다국어 공지)에 쓴 글은 V2 로만 받아진다. 옛 NoticeList 는 [Legacy] 기능.
+//       공지사항 탭 : Backend.Notice.NoticeListV2
+//       이벤트 탭   : Backend.Event.EventListV2
 //       이미 끝난 이벤트는 빼고 보여 준다.
 //   - 왼쪽 목록에서 글을 누르면 오른쪽에 제목 · 날짜 · 배너 이미지 · 내용 · [자세히 보기] 링크가 나온다.
 //   - 처음 보는 글에는 NEW 표시 (본 글은 이 기기에 기억)
@@ -303,46 +302,22 @@ public class NoticeEventPopup : MonoBehaviour
         var popup = FindFirstObjectByType<NoticeEventPopup>(FindObjectsInactive.Include);
         if (popup != null) count = Mathf.Clamp(popup.loadCount, 1, 50);
 
-        // 공지사항 : V2 → (없으면) 옛 방식
-        Backend.Notice.NoticeListV2(count, v2 => GameSettingsRuntime.RunOnMainThread(() =>
+        // 공지사항
+        Backend.Notice.NoticeListV2(count, bro => GameSettingsRuntime.RunOnMainThread(() =>
         {
-            List<Entry> list = Receive(v2, false, "공지사항 V2");
-            if (list != null && list.Count > 0)
-            {
-                notices = list;
-                noticeFailed = false;
-                finishOne();
-                return;
-            }
-
-            Backend.Notice.NoticeList(count, v1 => GameSettingsRuntime.RunOnMainThread(() =>
-            {
-                List<Entry> legacy = Receive(v1, false, "공지사항 (옛 방식)");
-                notices = legacy ?? list ?? new List<Entry>();
-                noticeFailed = legacy == null && list == null;   // 두 번 다 실패했을 때만 "불러오지 못했어요"
-                finishOne();
-            }));
+            List<Entry> list = Receive(bro, false, "공지사항");
+            notices = list ?? new List<Entry>();
+            noticeFailed = list == null;
+            finishOne();
         }));
 
-        // 이벤트 : V2 → (없으면) 옛 방식
-        Backend.Event.EventListV2(count, v2 => GameSettingsRuntime.RunOnMainThread(() =>
+        // 이벤트
+        Backend.Event.EventListV2(count, bro => GameSettingsRuntime.RunOnMainThread(() =>
         {
-            List<Entry> list = Receive(v2, true, "이벤트 V2");
-            if (list != null && list.Count > 0)
-            {
-                events = list;
-                eventFailed = false;
-                finishOne();
-                return;
-            }
-
-            Backend.Event.EventList(count, v1 => GameSettingsRuntime.RunOnMainThread(() =>
-            {
-                List<Entry> legacy = Receive(v1, true, "이벤트 (옛 방식)");
-                events = legacy ?? list ?? new List<Entry>();
-                eventFailed = legacy == null && list == null;
-                finishOne();
-            }));
+            List<Entry> list = Receive(bro, true, "이벤트");
+            events = list ?? new List<Entry>();
+            eventFailed = list == null;
+            finishOne();
         }));
     }
 

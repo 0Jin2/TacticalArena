@@ -61,6 +61,11 @@ public partial class BACKEND_MATCH
     private const string PartyMsgPrefix = "TAA|";            // 대기방 채팅으로 보내는 파티 신호 머리말
     private const string PartyMsgStart = "TAA|START|";       // 파티장이 매칭 시작 (+ 모드)
     private const string PartyMsgCancel = "TAA|CANCEL";      // 파티장이 매칭 취소
+    private const string PartyMsgRankReady = "TAA|RANKREADY|"; // 파티원이 랭크 조건 충족 여부를 알림 (+ Y/N)
+    private readonly Dictionary<string, bool> partyRankReady = new Dictionary<string, bool>();   // 닉네임 → 충족 여부
+    private const string PartyMsgEntryAsk = "TAA|ENTRYASK|";   // 파티장이 입장 서버 확인을 요청 (+ 모드)
+    private const string PartyMsgEntry = "TAA|ENTRY|";          // 파티원의 서버 확인 결과 (+ Y/N)
+    private readonly Dictionary<string, bool> partyEntry = new Dictionary<string, bool>();       // 닉네임 → 입장 가능
 
     private readonly List<PartyMember> partyMembers = new List<PartyMember>();
     private string partyHostNickname;          // 지금 대기방의 파티장 닉네임
@@ -665,6 +670,8 @@ public partial class BACKEND_MATCH
         }
         if (!HasPartyMember(MyNickname)) partyMembers.Add(new PartyMember { Nickname = MyNickname, IsHost = false });
         SortPartyMembers();
+        partyRankReady.Clear();
+        PartySendRankReady();
 
         bool restored = restorePending && SameNick(partyHostNickname, restoreHostNickname);
         if (restored) EndPartyRestore();
@@ -681,6 +688,7 @@ public partial class BACKEND_MATCH
 
         partyMembers.Add(new PartyMember { Nickname = nickname, IsHost = SameNick(nickname, partyHostNickname) });
         SortPartyMembers();
+        partyRankReady.Remove(nickname);   // 새로 들어온 사람은 알림을 다시 받는다
         if (!SameNick(nickname, MyNickname)) PartyNotice(nickname + "님이 파티에 들어왔어요.");
         RaisePartyChanged();
     }
@@ -735,7 +743,23 @@ public partial class BACKEND_MATCH
     {
         if (args == null || string.IsNullOrEmpty(args.Message) || !args.Message.StartsWith(PartyMsgPrefix, StringComparison.Ordinal)) return;
         string from = args.From != null ? args.From.NickName : string.Empty;
+        if (args.Message.StartsWith(PartyMsgRankReady, StringComparison.Ordinal))
+        {
+            if (!string.IsNullOrEmpty(from)) partyRankReady[from] = args.Message.EndsWith("Y", StringComparison.Ordinal);
+            return;
+        }
+        if (args.Message.StartsWith(PartyMsgEntry, StringComparison.Ordinal))
+        {
+            if (!string.IsNullOrEmpty(from)) partyEntry[from] = args.Message.EndsWith("Y", StringComparison.Ordinal);
+            return;
+        }
         if (!IsPartyMember || !SameNick(from, partyHostNickname)) return;
+
+        if (args.Message.StartsWith(PartyMsgEntryAsk, StringComparison.Ordinal))
+        {
+            PartyAnswerEntry(args.Message.Substring(PartyMsgEntryAsk.Length));
+            return;
+        }
 
         if (args.Message.StartsWith(PartyMsgStart, StringComparison.Ordinal))
         {
@@ -803,6 +827,63 @@ public partial class BACKEND_MATCH
         return null;
     }
 
+    // 파티원: 내 랭크 조건 충족 여부를 파티장에게 알린다
+    private void PartySendRankReady()
+    {
+        try { Backend.Match.ChatToMatchRoom(PartyMsgRankReady + (MatchEntryRule.MeetsRankRequirement() ? "Y" : "N")); }
+        catch (Exception exception) { Debug.LogWarning("[BACKEND_MATCH] ChatToMatchRoom exception: " + exception.Message); }
+    }
+
+    /// <summary>파티장 기준: 랭크 조건을 못 채운(또는 아직 확인 안 된) 파티원 닉네임. 없으면 null</summary>
+    public string FirstPartyMemberNotRankReady()
+    {
+        if (!IsInParty) return null;
+        foreach (var member in partyMembers)
+        {
+            if (SameNick(member.Nickname, MyNickname)) continue;
+            if (!partyRankReady.TryGetValue(member.Nickname, out bool ready) || !ready) return member.Nickname;
+        }
+        return null;
+    }
+
+    // 파티장: 파티원 각자에게 서버 입장 확인을 시킨다
+    private void PartyAskEntry(string mode)
+    {
+        partyEntry.Clear();
+        try { Backend.Match.ChatToMatchRoom(PartyMsgEntryAsk + mode); }
+        catch (Exception exception) { Debug.LogWarning("[BACKEND_MATCH] ChatToMatchRoom exception: " + exception.Message); }
+    }
+
+    // 파티원: 내 것을 확인해서 결과를 알려 준다
+    private void PartyAnswerEntry(string mode)
+    {
+        MatchEntryRule.CheckServer(mode, problem =>
+        {
+            if (problem != null) PartyNotice(problem);
+            if (!IsPartyMember) return;
+            try { Backend.Match.ChatToMatchRoom(PartyMsgEntry + (problem == null ? "Y" : "N")); }
+            catch (Exception exception) { Debug.LogWarning("[BACKEND_MATCH] ChatToMatchRoom exception: " + exception.Message); }
+        });
+    }
+
+    private bool PartyAllEntryReplied()
+    {
+        foreach (var member in partyMembers)
+            if (!SameNick(member.Nickname, MyNickname) && !partyEntry.ContainsKey(member.Nickname)) return false;
+        return true;
+    }
+
+    // 입장할 수 없거나 답이 없는 파티원. 없으면 null
+    private string PartyFirstEntryBlocked()
+    {
+        foreach (var member in partyMembers)
+        {
+            if (SameNick(member.Nickname, MyNickname)) continue;
+            if (!partyEntry.TryGetValue(member.Nickname, out bool ok) || !ok) return member.Nickname;
+        }
+        return null;
+    }
+
     private void PartyBroadcastMatchStart()
     {
         if (!waitingRoomCreated || partyMembers.Count < 2 || IsPartyMember) return;
@@ -832,6 +913,7 @@ public partial class BACKEND_MATCH
         currentOperationId++;
         partyMemberMatching = true;
         isMatchSearchActive = true;
+        GameChartData.Load();   // 긴급 잠금 차트 최신화
         cancellationRequested = false;
         enteringGame = false;
         gameStartHandled = false;
@@ -913,6 +995,9 @@ public partial class BACKEND_MATCH
         if (target == (classicMatchCardInDate ?? string.Empty).Trim()) { mode = TacticalMatchMode.CLASSIC; return true; }
         if (target == (arcadeMatchCardInDate ?? string.Empty).Trim()) { mode = TacticalMatchMode.ARCADE; return true; }
         if (target == (rankMatchCardInDate ?? string.Empty).Trim()) { mode = TacticalMatchMode.RANK; return true; }
+        string scene = SceneOfCard(target);   // 맵별 카드
+        if (scene != null && classicMapSceneNames.Contains(scene)) { mode = TacticalMatchMode.CLASSIC; return true; }
+        if (scene != null && arcadeMapSceneNames.Contains(scene)) { mode = TacticalMatchMode.ARCADE; return true; }
         return false;
     }
 

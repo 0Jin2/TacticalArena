@@ -17,10 +17,11 @@ public class AdRewardManager : MonoBehaviour
     public GameObject resultPopupPrefab;
     public Transform popupParent;
 
-    private const string TABLE = "AdRewardCount";
-    private int goldCount = 0;
-    private int jemCount = 0;
-    private string today = "";
+    // 오늘 받은 횟수·하루 한도·지급량은 모두 서버 값 (AdReward 차트)
+    private int goldCount { get { return ShopServer.AdGold; } }
+    private int jemCount { get { return ShopServer.AdJem; } }
+    private int GoldLimit { get { return ShopServer.AdLimit("ad_gold", 3); } }
+    private int JemLimit { get { return ShopServer.AdLimit("ad_jem", 1); } }
 
     private string adUnitIdGold = "ca-app-pub-2641468964282714/4743495482";
     private string adUnitIdJem = "ca-app-pub-2641468964282714/2376530054";
@@ -33,6 +34,10 @@ public class AdRewardManager : MonoBehaviour
 
     private float adCooldownUntil = 0f;
 
+    public bool Busy { get { return goldAdLoading || jemAdLoading; } }
+    /// <summary>광고 상태가 바뀔 때 (결제창이 버튼을 다시 그림)</summary>
+    public static event Action StateChanged;
+
     private void Awake()
     {
         if (Instance == null) { Instance = this; DontDestroyOnLoad(gameObject); }
@@ -41,56 +46,32 @@ public class AdRewardManager : MonoBehaviour
 
     private void Start()
     {
-        today = DateTime.Now.ToString("yyyyMMdd");
+        GameSettingsRuntime.Ensure();
+        ShopServer.Changed += UpdateUI;
         StartCoroutine(LoadAdRewardData());
+    }
+
+    private void OnDestroy()
+    {
+        ShopServer.Changed -= UpdateUI;
     }
 
     public IEnumerator LoadAdRewardData()
     {
         bool done = false;
-        Backend.GameData.GetMyData(TABLE, new Where(), 1, bro =>
-        {
-            if (bro.IsSuccess())
-            {
-                var rows = bro.FlattenRows();
-                if (rows.Count > 0 && rows[0].ContainsKey("date") && rows[0]["date"].ToString() == today)
-                {
-                    goldCount = int.Parse(rows[0]["goldCount"].ToString());
-                    jemCount = int.Parse(rows[0]["jemCount"].ToString());
-                }
-                else
-                {
-                    ResetToday();
-                }
-            }
-            else
-            {
-                ResetToday();
-            }
-            done = true;
-        });
+        ShopServer.Refresh(ok => done = true);
         yield return new WaitUntil(() => done);
         UpdateUI();
-    }
-
-    private void ResetToday()
-    {
-        goldCount = 0;
-        jemCount = 0;
-        Param param = new Param();
-        param.Add("date", today);
-        param.Add("goldCount", goldCount);
-        param.Add("jemCount", jemCount);
-        Backend.GameData.Insert(TABLE, param);
     }
 
     public void UpdateUI()
     {
         bool isAnyLoading = goldAdLoading || jemAdLoading;
-        if (goldCountText != null) goldCountText.text = $"{3 - goldCount}/3";
-        if (jemCountText != null) jemCountText.text = $"{1 - jemCount}/1";
-        if (goldAdButton != null) goldAdButton.interactable = (goldCount < 3 && !isAnyLoading && Time.time > adCooldownUntil);
-        if (jemAdButton != null) jemAdButton.interactable = (jemCount < 1 && !isAnyLoading && Time.time > adCooldownUntil);
+        if (goldCountText != null) goldCountText.text = $"{Mathf.Max(0, GoldLimit - goldCount)}/{GoldLimit}";
+        if (jemCountText != null) jemCountText.text = $"{Mathf.Max(0, JemLimit - jemCount)}/{JemLimit}";
+        if (goldAdButton != null) goldAdButton.interactable = (goldCount < GoldLimit && !isAnyLoading && Time.time > adCooldownUntil);
+        if (jemAdButton != null) jemAdButton.interactable = (jemCount < JemLimit && !isAnyLoading && Time.time > adCooldownUntil);
+        if (StateChanged != null) StateChanged();
     }
 
     // 골드 광고 버튼
@@ -101,7 +82,7 @@ public class AdRewardManager : MonoBehaviour
             ShowPopup("잠시 후 다시 시도해주세요.");
             return;
         }
-        if (goldCount >= 3)
+        if (goldCount >= GoldLimit)
         {
             ShowPopup("오늘 받을 수 있는 골드 광고 보상을 모두 받았습니다.");
             return;
@@ -125,7 +106,7 @@ public class AdRewardManager : MonoBehaviour
             ShowPopup("잠시 후 다시 시도해주세요.");
             return;
         }
-        if (jemCount >= 1)
+        if (jemCount >= JemLimit)
         {
             ShowPopup("오늘 받을 수 있는 잼 광고 보상을 모두 받았습니다.");
             return;
@@ -229,31 +210,34 @@ public class AdRewardManager : MonoBehaviour
     // AdMob 광고 시청 완료 후 호출됨(골드)
     public void OnGoldAdWatched()
     {
-        if (goldCount >= 3) return;
-        goldCount++;
-        goldAdLoading = false;
-        UserInfoManager.Instance.AddGold(50, () =>
-        {
-            SaveAdRewardData();
-            UpdateUI();
-            ShowPopup("50골드가 지급되었습니다!");
-        });
+        GameSettingsRuntime.RunOnMainThread(() => ClaimAd("ad_gold", "골드"));
     }
+
     public void OnJemAdWatched()
     {
-        if (jemCount >= 1) return;
-        jemCount++;
-        jemAdLoading = false;
-        UserInfoManager.Instance.AddJem(10, () =>
+        GameSettingsRuntime.RunOnMainThread(() => ClaimAd("ad_jem", "젬"));
+    }
+
+    private void ClaimAd(string itemId, string label)
+    {
+        if (itemId == "ad_gold") goldAdLoading = false; else jemAdLoading = false;
+
+        var param = new Param();
+        param.Add("itemId", itemId);
+        ShopServer.Call("adReward", param, json =>
         {
-            SaveAdRewardData();
             UpdateUI();
-            ShowPopup("10젬이 지급되었습니다!");
+            ShowPopup($"{json["added"]} {label}가 지급되었습니다!");
+        }, error =>
+        {
+            UpdateUI();
+            ShowPopup(error == "daily limit" ? "오늘 받을 수 있는 광고 보상을 모두 받았습니다." : "보상을 지급하지 못했어요. 잠시 후 다시 시도해주세요.");
         });
     }
 
     private void ShowPopup(string message)
     {
+        if (CurrencyShopUI.Notify(message)) return;
         if (resultPopupPrefab != null && popupParent != null)
         {
             GameObject go = Instantiate(resultPopupPrefab, popupParent);
@@ -261,14 +245,5 @@ public class AdRewardManager : MonoBehaviour
             if (popup != null)
                 popup.SetMessage(message);
         }
-    }
-
-    private void SaveAdRewardData()
-    {
-        Param param = new Param();
-        param.Add("date", today);
-        param.Add("goldCount", goldCount);
-        param.Add("jemCount", jemCount);
-        Backend.GameData.Update(TABLE, new Where(), param);
     }
 }

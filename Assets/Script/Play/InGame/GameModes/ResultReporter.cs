@@ -1,7 +1,8 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using BackEnd;
 using BackEnd.Tcp;
+using LitJson;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -9,7 +10,8 @@ using UnityEngine.SceneManagement;
 // ResultReporter : 경기가 끝난 뒤의 뒷처리 담당
 //   (기존 각 모드 핸들러의 DistributePersonalRewards / RPC_SendPersonalReward / ShutdownAfterDelay 대체)
 //
-//  1) 개인 보상 : 결과 단계가 시작되면 "내 기기가 스스로" 내 보상을 계산해서 골드를 지급한다.
+//  0) 경기 등록 : 캐릭터 선택이 시작되면 내 참가를 서버에 등록한다. (MatchServer)
+//  1) 개인 보상 : 결과 단계가 시작되면 승패·킬·데스·이탈 기록을 서버에 보고하고, 서버가 확인한 보상(골드·경험치·랭크·전적·숙련도)을 받는다.
 //                 (포톤은 방장이 모두의 보상을 계산해 RPC 로 보냈지만, 모두가 같은 점수/킬/데스 기록을 갖고 있으므로
 //                  각자 계산해도 결과가 같다. 지급은 한 번만.)
 //                 같은 팀 안에서 킬 많은 순 → 데스 적은 순 → 세션 번호 순으로 순위를 매기고,
@@ -43,6 +45,15 @@ public class ResultReporter : MonoBehaviour
     /// <summary>내 팀 안에서의 순위 칸 (1부터, 0 = 모름)</summary>
     public int LocalRankSlot { get; private set; }
     public bool RewardResolved { get; private set; }
+    /// <summary>서버에 보상을 요청했는가 (연습방·오프라인은 false)</summary>
+    public bool RewardRequested { get; private set; }
+    /// <summary>서버 응답을 받았는가. 받은 뒤에 아래 값들이 채워진다.</summary>
+    public bool RewardConfirmed { get; private set; }
+    public bool RewardVoid { get; private set; }
+    public int AddedExp { get; private set; }
+    public int Level { get; private set; }
+    public int AddedRankPoint { get; private set; }
+    public int RankPoint { get; private set; }
     public bool Reported { get; private set; }
 
     /// <summary>보상이 확정되었을 때 (골드). 결과 UI 가 "+100G" 를 표시</summary>
@@ -53,6 +64,7 @@ public class ResultReporter : MonoBehaviour
     private bool subscribed;
     private double reportAt;
     private bool leaving;
+    private MatchServer.Info matchInfo;   // 서버에 등록한 이번 경기
 
     private void Awake()
     {
@@ -69,8 +81,8 @@ public class ResultReporter : MonoBehaviour
         flow.OnMatchFinished += HandleMatchFinished;
         subscribed = true;
 
-        // 이미 결과 단계로 복구된 경우(재접속)
-        if (flow.Phase == MatchPhase.Result) BeginResult();
+        // 이미 진행 중인 단계로 시작한 경우(재접속 포함)
+        HandlePhaseChanged(flow.Phase, true);
     }
 
     private void OnDestroy()
@@ -85,8 +97,46 @@ public class ResultReporter : MonoBehaviour
 
     private void HandlePhaseChanged(MatchPhase phase, bool restored)
     {
+        if (phase == MatchPhase.CharSelect || phase == MatchPhase.Countdown || phase == MatchPhase.Playing) RegisterMatch();
         if (phase == MatchPhase.Result) BeginResult();
     }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    #region 서버 경기 등록
+
+    /// <summary>보상이 있는 온라인 경기인가 (연습방·오프라인 시험은 제외)</summary>
+    private bool CountsForReward()
+    {
+        var config = flow != null ? flow.Config : null;
+        return grantGold && config != null && config.distributeRewards && config.modeType != GameModeType.TUTORIAL
+               && net != null && !net.IsOfflineTest;
+    }
+
+    private void RegisterMatch()
+    {
+        if (matchInfo != null || !CountsForReward()) return;
+        var me = net.LocalPlayer;
+        string matchId = MatchServer.MatchId(net.RoomToken);
+        if (me == null || me.Team == NetTeam.None || matchId == null) return;
+
+        var roster = new List<MatchServer.RosterEntry>();
+        foreach (var p in net.Players)
+            if (p.Team != NetTeam.None) roster.Add(new MatchServer.RosterEntry { n = p.Nickname, t = (int)p.Team });
+
+        var mode = flow.Config.modeType;
+        bool classic = mode == GameModeType.TDM || mode == GameModeType.BOMB;
+        matchInfo = new MatchServer.Info
+        {
+            matchId = matchId,
+            mode = classic ? "CLASSIC" : "ARCADE",
+            queue = net.Mode == BACKEND_MATCH.TacticalMatchMode.RANK ? "RANK" : "NORMAL",
+            map = SceneManager.GetActiveScene().name,
+            roster = JsonMapper.ToJson(roster)
+        };
+        MatchServer.Register(matchInfo);
+    }
+
+    #endregion
 
     // ═════════════════════════════════════════════════════════════════════════
     #region 결과 시작
@@ -135,21 +185,53 @@ public class ResultReporter : MonoBehaviour
             int slot = RankSlotOf(state, me);
             LocalRankSlot = slot + 1;
 
-            int[] table =
-                flow.Winner == NetTeam.None ? config.drawGoldByRank :
-                flow.Winner == me.Team ? config.winGoldByRank :
-                config.loseGoldByRank;
-
-            // 기존: 4구간까지만 지급
-            if (slot >= 0 && slot < 4 && table != null && slot < table.Length) LocalReward = table[slot];
+            // 금액은 서버가 MatchReward 차트에서 정한다
+            SubmitResult(state, me);
         }
 
-        NetLog.Info("[보상] 팀=" + (me != null ? me.Team.ToString() : "?") + " 순위칸=" + LocalRankSlot + " 골드=" + LocalReward);
-
-        if (grantGold && LocalReward > 0 && UserInfoManager.Instance != null)
-            UserInfoManager.Instance.AddGold(LocalReward);
+        NetLog.Info("[보상] 팀=" + (me != null ? me.Team.ToString() : "?") + " 순위칸=" + LocalRankSlot);
 
         if (OnRewardResolved != null) OnRewardResolved(LocalReward);
+    }
+
+    // 결과 단계가 시작되는 순간의 기록을 보낸다. (모든 기기가 같은 순서로 패킷을 받으므로 같은 값이 된다)
+    private void SubmitResult(MatchState state, NetPlayer me)
+    {
+        if (!CountsForReward()) return;
+        RegisterMatch();
+        if (matchInfo == null) return;
+
+        var stats = new List<MatchServer.StatEntry>();
+        foreach (var p in net.Players)
+        {
+            if (p.Team == NetTeam.None) continue;
+            bool left = p.IsForfeited || !p.IsOnline;
+            stats.Add(new MatchServer.StatEntry
+            {
+                n = p.Nickname, k = state.GetKills(p.SessionId), d = state.GetDeaths(p.SessionId), l = left,
+                s = left ? Mathf.Max(0, (int)(NetClock.Now - p.DisconnectedAtSec)) : 0
+            });
+        }
+
+        RewardRequested = true;
+        MatchServer.Submit(matchInfo, ((int)flow.Winner).ToString(), me.CharacterId ?? "", JsonMapper.ToJson(stats), json =>
+        {
+            if (this == null) return;
+            RewardConfirmed = true;
+            RewardVoid = json.ContainsKey("void");
+            LocalReward = Number(json, "added");
+            AddedExp = Number(json, "addExp");
+            Level = Number(json, "level");
+            AddedRankPoint = Number(json, "addRankPoint");
+            RankPoint = Number(json, "rankPoint");
+            if (OnRewardResolved != null) OnRewardResolved(LocalReward);
+        });
+    }
+
+    private static int Number(JsonData json, string key)
+    {
+        int value;
+        return json.ContainsKey(key) && int.TryParse(json[key].ToString(), out value) ? value : 0;
     }
 
     /// <summary>같은 팀 안에서의 순위 칸(0부터). 킬·데스가 모두 같으면 같은 칸을 공유한다.</summary>
@@ -238,7 +320,7 @@ public class ResultReporter : MonoBehaviour
 
         string scene = !string.IsNullOrEmpty(lobbySceneOverride) ? lobbySceneOverride
             : (flow != null && flow.Config != null ? flow.Config.lobbySceneName : "LobbyPage");
-        SceneManager.LoadScene(scene);
+        LobbyReturn.Go(scene);   // 로딩 패널 → 보상 → 점검 확인 → 로비
     }
 
     #endregion

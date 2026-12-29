@@ -1,6 +1,4 @@
-using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using System;
 using BackEnd;
 using LitJson;
 using TMPro;
@@ -10,11 +8,11 @@ using UnityEngine.UI;
 // ─────────────────────────────────────────────────────────────────────────────
 // CouponPopupUI : 설정 > 계정 탭의 [쿠폰 입력] 버튼을 누르면 열리는 쿠폰 입력 창
 //
-//   1) 쿠폰 번호를 입력하고 [사용] → 뒤끝 콘솔에 등록한 쿠폰인지 확인 (Backend.Coupon.UseCoupon)
+//   1) 쿠폰 번호를 입력하고 [사용] → 뒤끝 콘솔에 등록한 쿠폰인지 확인 (서버 펑션 Shop 의 coupon)
 //   2) 성공하면 쿠폰에 붙은 아이템을 바로 지급한다.
 //        아이템 차트의 itemName(없으면 itemID) 칸 값으로 무엇을 줄지 정한다.
-//          "골드" / "gold"  → 골드 지급 (UserInfoManager.AddGold)
-//          "젬" / "jem" / "gem" → 젬 지급 (UserInfoManager.AddJem)
+//          "골드" / "gold"  → 골드 지급 (서버가 지급)
+//          "젬" / "jem" / "gem" → 젬 지급 (서버가 지급)
 //        개수는 쿠폰의 itemCount 값
 //   3) 실패하면 이유를 안내 문구로 보여 준다. (잘못된 번호 / 이미 사용 / 기간 만료 → 뒤끝은 모두 404 로 알려 줌)
 //
@@ -106,114 +104,26 @@ public class CouponPopupUI : MonoBehaviour
         if (useButton != null) useButton.interactable = false;
         SetMessage(checkingMessage, normalColor);
 
-        Backend.Coupon.UseCoupon(code, bro => GameSettingsRuntime.RunOnMainThread(() => OnCouponResult(bro)));
+        var param = new Param();
+        param.Add("code", code);
+        ShopServer.Call("coupon", param, OnCouponOk, OnCouponFail);
     }
 
-    private void OnCouponResult(BackendReturnObject bro)
+    private void OnCouponOk(JsonData json)
     {
         busy = false;
         if (this == null) return;   // 응답이 오기 전에 씬이 바뀐 경우
         if (useButton != null) useButton.interactable = true;
-
-        if (bro == null || !bro.IsSuccess())
-        {
-            string status = bro != null ? bro.GetStatusCode() : "";
-            SetMessage(status == "404" ? invalidMessage : "쿠폰을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.", errorColor);
-            if (bro != null) Debug.LogWarning("[CouponPopupUI] 쿠폰 사용 실패: " + bro);
-            return;
-        }
-
         if (couponInput != null) couponInput.text = "";
-        string rewards = GrantItems(bro.GetReturnValuetoJSON());
+        string rewards = MailService.Summary(json);
         SetMessage(string.IsNullOrEmpty(rewards) ? "쿠폰을 사용했어요!" : "쿠폰을 사용했어요!\n" + rewards, successColor);
     }
 
-    /// <summary>쿠폰 아이템을 지급하고 "골드 100 · 젬 10" 같은 안내 글을 돌려준다.</summary>
-    private static string GrantItems(JsonData json)
+    private void OnCouponFail(string error)
     {
-        var items = new List<KeyValuePair<JsonData, int>>();
-        try
-        {
-            if (json != null && json.IsObject && json.ContainsKey("itemObject") && json["itemObject"].IsArray)
-            {
-                // 새 쿠폰 : 아이템 여러 개 (목록)
-                var list = json["itemObject"];
-                for (int i = 0; i < list.Count; i++)
-                {
-                    var entry = list[i];
-                    if (entry == null || !entry.IsObject || !entry.ContainsKey("item")) continue;
-                    items.Add(new KeyValuePair<JsonData, int>(entry["item"], ReadCount(entry)));
-                }
-            }
-            else if (json != null && json.IsObject && json.ContainsKey("items"))
-            {
-                // 예전 쿠폰 : 아이템 1개
-                items.Add(new KeyValuePair<JsonData, int>(json["items"], ReadCount(json)));
-            }
-        }
-        catch (Exception e)
-        {
-            Debug.LogWarning("[CouponPopupUI] 쿠폰 아이템을 읽지 못했어요: " + e.Message);
-        }
-
-        var sb = new StringBuilder();
-        var grants = new List<KeyValuePair<bool, int>>();   // (골드인가, 개수)
-        foreach (var pair in items)
-        {
-            string name = ReadString(pair.Key, "itemName");
-            if (string.IsNullOrEmpty(name)) name = ReadString(pair.Key, "itemID");
-            int count = Mathf.Max(0, pair.Value);
-            string key = (name ?? "").Trim().ToLowerInvariant();
-
-            string label;
-            if (key == "골드" || key == "gold")
-            {
-                label = "골드";
-                if (count > 0) grants.Add(new KeyValuePair<bool, int>(true, count));
-            }
-            else if (key == "젬" || key == "jem" || key == "gem")
-            {
-                label = "젬";
-                if (count > 0) grants.Add(new KeyValuePair<bool, int>(false, count));
-            }
-            else
-            {
-                label = string.IsNullOrEmpty(name) ? "아이템" : name;
-                Debug.LogWarning("[CouponPopupUI] 지급 방법이 정해지지 않은 쿠폰 아이템: " + name);
-            }
-
-            if (sb.Length > 0) sb.Append(" · ");
-            sb.Append(label).Append(' ').Append(count);
-        }
-
-        GrantNext(grants, 0);
-        return sb.ToString();
-    }
-
-    /// <summary>
-    /// 재화를 하나씩 차례로 지급한다.
-    /// (골드와 젬을 동시에 저장하면 서로의 값을 덮어쓸 수 있어서, 앞의 저장이 끝난 뒤 다음 것을 저장)
-    /// </summary>
-    private static void GrantNext(List<KeyValuePair<bool, int>> grants, int index)
-    {
-        if (index >= grants.Count || UserInfoManager.Instance == null) return;
-        var grant = grants[index];
-        Action next = () => GameSettingsRuntime.RunOnMainThread(() => GrantNext(grants, index + 1));
-        if (grant.Key) UserInfoManager.Instance.AddGold(grant.Value, next);
-        else UserInfoManager.Instance.AddJem(grant.Value, next);
-    }
-
-    private static int ReadCount(JsonData entry)
-    {
-        int count = 1;
-        string text = ReadString(entry, "itemCount");
-        if (!string.IsNullOrEmpty(text)) int.TryParse(text, out count);
-        return count;
-    }
-
-    private static string ReadString(JsonData obj, string key)
-    {
-        if (obj == null || !obj.IsObject || !obj.ContainsKey(key) || obj[key] == null) return null;
-        return obj[key].ToString();
+        busy = false;
+        if (this == null) return;
+        if (useButton != null) useButton.interactable = true;
+        SetMessage(error == "invalid coupon" ? invalidMessage : "쿠폰을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.", errorColor);
     }
 }

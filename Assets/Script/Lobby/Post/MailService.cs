@@ -21,8 +21,8 @@ using UnityEngine;
 //        (보상을 받지 않은 우편이 우편함에 하나라도 남아 있으면 항상 켜짐. 읽었는지는 상관없음)
 //        그 뒤에는 뒤끝 실시간 알림(새 우편 생성 알림)이 오면 서버에 묻지 않고 표시만 켠다.
 //     3) 우편을 받으면 뒤끝이 그 우편을 자동으로 지우므로, 목록을 다시 불러오지 않고 화면에서만 뺀다.
-//     4) [모두 받기]는 종류별 "한 번에 받기"(1번 호출)를 쓴다.
-//     5) 골드와 젬은 합쳐서 한 번에 저장한다. (읽기 1 + 저장 1)
+//     4) [모두 받기]는 종류별로 10통씩 서버에 보낸다.
+//     5) 받기와 지급은 서버 펑션 Shop(claimMail) 이 한 번에 처리한다. 앱은 금액을 보내지 않는다.
 //
 //   같은 우편이 두 번 보이지 않게 : 우편마다 "종류:inDate" 를 이름표로 써서 사전(Dictionary)에 한 번만 담는다.
 //
@@ -166,7 +166,6 @@ public static class MailService
         string user = CurrentUser();
         if (string.IsNullOrEmpty(user)) return;
         CheckOwner();
-        RetryPendingGrant();
 
         if (lobbyCheckedUser == user)
         {
@@ -335,34 +334,21 @@ public static class MailService
         }
 
         IsClaiming = true;
-        ReceiveOne(mail, (ok, rewards, failMessage) =>
+        ClaimOnServer(mail.type, new List<MailData> { mail }, (claimed, gone, reward, ok) =>
         {
-            if (!ok)
-            {
-                IsClaiming = false;
-                if (MailsChanged != null) MailsChanged();
-                if (done != null) done(false, failMessage);
-                return;
-            }
-
+            IsClaiming = false;
             if (MailsChanged != null) MailsChanged();
-            Grant(rewards, (granted, summary) =>
+            if (done == null) return;
+            if (claimed > 0)
             {
-                IsClaiming = false;
-                if (done != null)
-                {
-                    if (!granted) done(false, "보상 지급 중 문제가 생겼어요. 로비에 다시 들어오면 다시 지급을 시도해요.");
-                    else done(true, string.IsNullOrEmpty(summary) ? "우편을 확인했어요." : "받았어요!  " + summary);
-                }
-            });
+                string summary = Summary(reward);
+                done(true, string.IsNullOrEmpty(summary) ? "우편을 확인했어요." : "받았어요!  " + summary);
+            }
+            else done(false, gone > 0 ? "이미 받았거나 기간이 지난 우편이에요." : "우편을 받지 못했어요. 잠시 후 다시 시도해 주세요.");
         });
     }
 
-    /// <summary>
-    /// 받을 수 있는 우편 모두 받기. done(성공, 안내 문구)
-    /// 한 종류의 우편이 전부 받을 수 있는 것이면 "한 번에 받기"(서버 호출 1번)를 쓰고,
-    /// 잠긴 우편이 섞여 있으면 받을 수 있는 것만 하나씩 받는다.
-    /// </summary>
+    /// <summary>받을 수 있는 우편 모두 받기. done(성공, 안내 문구). 종류별로 10통씩 서버에 보낸다.</summary>
     public static void ClaimAll(Action<bool, string> done)
     {
         if (IsClaiming)
@@ -372,150 +358,98 @@ public static class MailService
         }
 
         int lockedCount = 0;
-        var steps = new List<Action<Action>>();
-        var allRewards = new List<MailReward>();
-        int claimedCount = 0;
-        bool anyFail = false;
-
+        var batches = new List<List<MailData>>();
         foreach (PostType type in MailTypes)
         {
-            var ofType = new List<MailData>();
-            var claimable = new List<MailData>();
+            List<MailData> batch = null;
             foreach (MailData mail in sortedMails)
             {
                 if (mail.type != type) continue;
-                ofType.Add(mail);
-                if (mail.CanClaim) claimable.Add(mail);
-                else lockedCount++;
-            }
-            if (claimable.Count == 0) continue;
-
-            // 새 우편 알림이 와 있으면 목록에 없는 우편까지 받아질 수 있으므로 "한 번에 받기"를 쓰지 않는다
-            bool useAll = claimable.Count > 1 && claimable.Count == ofType.Count && !pendingNew;
-            if (useAll)
-            {
-                PostType postType = type;
-                List<MailData> group = claimable;
-                steps.Add(next => ReceiveAllOfType(postType, group, (ok, rewards) =>
-                {
-                    if (ok) { allRewards.AddRange(rewards); claimedCount += group.Count; }
-                    else anyFail = true;
-                    next();
-                }));
-            }
-            else
-            {
-                foreach (MailData mail in claimable)
-                {
-                    MailData target = mail;
-                    steps.Add(next => ReceiveOne(target, (ok, rewards, failMessage) =>
-                    {
-                        if (ok) { allRewards.AddRange(rewards); claimedCount++; }
-                        else anyFail = true;
-                        next();
-                    }));
-                }
+                if (!mail.CanClaim) { lockedCount++; continue; }
+                if (batch == null || batch.Count >= 10) batches.Add(batch = new List<MailData>());
+                batch.Add(mail);
             }
         }
 
-        if (steps.Count == 0)
+        if (batches.Count == 0)
         {
             if (done != null) done(false, lockedCount > 0 ? "지금 받을 수 있는 우편이 없어요. (" + LockedMessage + ")" : "받을 우편이 없어요.");
             return;
         }
 
         IsClaiming = true;
-        RunSteps(steps, 0, () =>
+        int claimedCount = 0, gold = 0, jem = 0;
+        bool anyFail = false;
+        var names = new List<string>();
+        RunBatches(batches, 0, (claimed, reward, ok) =>
         {
-            if (MailsChanged != null) MailsChanged();
-            Grant(allRewards, (granted, summary) =>
+            claimedCount += claimed;
+            if (!ok) anyFail = true;
+            if (reward != null)
             {
-                IsClaiming = false;
-                if (done == null) return;
-                if (!granted)
-                {
-                    done(false, "보상 지급 중 문제가 생겼어요. 로비에 다시 들어오면 다시 지급을 시도해요.");
-                    return;
-                }
-                var sb = new StringBuilder();
-                if (claimedCount > 0)
-                {
-                    sb.Append("우편 ").Append(claimedCount).Append("개를 받았어요!");
-                    if (!string.IsNullOrEmpty(summary)) sb.Append("  ").Append(summary);
-                }
-                else sb.Append("우편을 받지 못했어요. 잠시 후 다시 시도해 주세요.");
-                if (anyFail && claimedCount > 0) sb.Append("\n(일부 우편은 받지 못했어요)");
-                if (lockedCount > 0) sb.Append("\n(업데이트 후 받을 수 있는 우편 ").Append(lockedCount).Append("개는 남겨 두었어요)");
-                done(claimedCount > 0, sb.ToString());
-            });
+                gold += Added(reward, "addGold");
+                jem += Added(reward, "addJem");
+                AddHeroNames(reward, names);
+            }
+        }, () =>
+        {
+            IsClaiming = false;
+            if (MailsChanged != null) MailsChanged();
+            if (done == null) return;
+            var sb = new StringBuilder();
+            if (claimedCount > 0)
+            {
+                sb.Append("우편 ").Append(claimedCount).Append("개를 받았어요!");
+                string summary = Summary(gold, jem, names);
+                if (summary.Length > 0) sb.Append("  ").Append(summary);
+            }
+            else sb.Append("우편을 받지 못했어요. 잠시 후 다시 시도해 주세요.");
+            if (anyFail && claimedCount > 0) sb.Append("\n(일부 우편은 받지 못했어요)");
+            if (lockedCount > 0) sb.Append("\n(업데이트 후 받을 수 있는 우편 ").Append(lockedCount).Append("개는 남겨 두었어요)");
+            done(claimedCount > 0, sb.ToString());
         });
     }
 
-    private static void RunSteps(List<Action<Action>> steps, int index, Action finished)
+    private static void RunBatches(List<List<MailData>> batches, int index, Action<int, JsonData, bool> each, Action finished)
     {
-        if (index >= steps.Count)
+        if (index >= batches.Count)
         {
             finished();
             return;
         }
-        steps[index](() => RunSteps(steps, index + 1, finished));
+        ClaimOnServer(batches[index][0].type, batches[index], (claimed, gone, reward, ok) =>
+        {
+            each(claimed, reward, ok);
+            RunBatches(batches, index + 1, each, finished);
+        });
     }
 
-    /// <summary>우편 1통을 서버에서 받는다 (뒤끝이 받은 우편을 자동 삭제). 성공하면 목록에서도 뺀다.</summary>
-    private static void ReceiveOne(MailData mail, Action<bool, List<MailReward>, string> done)
+    /// <summary>서버가 우편을 받고 지급까지 한다. done(받은 수, 없어진 수, 서버 결과, 호출 성공)</summary>
+    private static void ClaimOnServer(PostType type, List<MailData> mails, Action<int, int, JsonData, bool> done)
     {
-        Backend.UPost.ReceivePostItem(mail.type, mail.inDate, bro => GameSettingsRuntime.RunOnMainThread(() =>
-        {
-            if (bro == null || !bro.IsSuccess())
-            {
-                bool gone = bro != null && bro.GetStatusCode() == "404";
-                if (gone) RemoveMail(mail.Key);   // 이미 받았거나 기간이 지나 서버에 없는 우편
-                Debug.LogWarning("[MailService] 우편 받기 실패: " + bro);
-                done(false, null, gone ? "이미 받았거나 기간이 지난 우편이에요." : "우편을 받지 못했어요. 잠시 후 다시 시도해 주세요.");
-                return;
-            }
+        var inDates = new string[mails.Count];
+        for (int i = 0; i < mails.Count; i++) inDates[i] = mails[i].inDate;
 
-            List<MailReward> rewards = ParseReceivedRewards(SafeJson(bro));
-            if (rewards.Count == 0) rewards = new List<MailReward>(mail.rewards);   // 응답에서 못 읽으면 목록에 있던 보상으로
-            RemoveMail(mail.Key);
-            done(true, rewards, null);
-        }));
+        var param = new Param();
+        param.Add("postType", type.ToString());
+        param.Add("inDates", string.Join(",", inDates));
+        ShopServer.Call("claimMail", param, json =>
+        {
+            int claimed = RemoveAll(type, Child(json, "claimed"));
+            int gone = RemoveAll(type, Child(json, "gone"));
+            done(claimed, gone, json, true);
+        }, error => done(0, 0, null, false));
     }
 
-    /// <summary>한 종류의 우편을 한 번에 받는다 (서버 호출 1번)</summary>
-    private static void ReceiveAllOfType(PostType type, List<MailData> group, Action<bool, List<MailReward>> done)
+    private static int RemoveAll(PostType type, JsonData inDates)
     {
-        Backend.UPost.ReceivePostItemAll(type, bro => GameSettingsRuntime.RunOnMainThread(() =>
-        {
-            if (bro == null || !bro.IsSuccess())
-            {
-                Debug.LogWarning("[MailService] " + type + " 우편 모두 받기 실패: " + bro);
-                done(false, null);
-                return;
-            }
-
-            List<MailReward> rewards = ParseReceivedRewards(SafeJson(bro));
-            if (rewards.Count == 0)
-            {
-                foreach (MailData mail in group) rewards.AddRange(mail.rewards);
-            }
-
-            // 이 종류의 우편은 서버에서 전부 지워졌으므로 목록에서도 뺀다
-            var remove = new List<string>();
-            foreach (KeyValuePair<string, MailData> pair in mailMap)
-                if (pair.Value.type == type) remove.Add(pair.Key);
-            foreach (string key in remove)
-            {
-                claimedKeys.Add(key);
-                mailMap.Remove(key);
-            }
-            RebuildSorted();
-            done(true, rewards);
-        }));
+        if (inDates == null || !inDates.IsArray) return 0;
+        for (int i = 0; i < inDates.Count; i++) RemoveMail(MakeKey(type, inDates[i].ToString()));
+        return inDates.Count;
     }
 
     // ─────────────────────────────────────────────────────────────────────
-    // 보상 지급
+    // 보상 안내
     // ─────────────────────────────────────────────────────────────────────
 
     /// <summary>지금 버전에서 지급할 수 있는 보상인가</summary>
@@ -526,134 +460,42 @@ public static class MailService
         {
             case "GOLD":
             case "JEM":
-                return UserInfoManager.Instance != null;
+                return true;
             case "CHARACTER":
-                return !string.IsNullOrEmpty(reward.characterKey) && UserCharacterDataManager.Instance != null && UserInfoManager.Instance != null;
+                return !string.IsNullOrEmpty(reward.characterKey);
             default:
                 return false;
         }
     }
 
-    /// <summary>받은 보상을 실제로 지급한다. done(성공, "골드 1,000 · 젬 50" 같은 안내 글)</summary>
-    private static void Grant(List<MailReward> rewards, Action<bool, string> done)
+    /// <summary>서버 지급 결과를 "골드 1,000 · 젬 50" 같은 글로 바꾼다 (우편·쿠폰 공통)</summary>
+    public static string Summary(JsonData result)
     {
-        int gold = 0;
-        int jem = 0;
-        var unlocked = new List<string>();
         var names = new List<string>();
-        UserCharacterDataManager characters = UserCharacterDataManager.Instance;
+        AddHeroNames(result, names);
+        return Summary(Added(result, "addGold"), Added(result, "addJem"), names);
+    }
 
-        foreach (MailReward reward in rewards)
-        {
-            int count = Mathf.Max(0, reward.count);
-            switch (reward.itemType)
-            {
-                case "GOLD":
-                    gold += count;
-                    break;
-                case "JEM":
-                    jem += count;
-                    break;
-                case "CHARACTER":
-                    for (int i = 0; i < Mathf.Max(1, count); i++)
-                    {
-                        bool locked = characters != null && characters.IsCharacterLocked(reward.characterKey);
-                        if (locked && !unlocked.Contains(reward.characterKey))
-                        {
-                            unlocked.Add(reward.characterKey);
-                            names.Add("캐릭터 " + reward.itemName);
-                        }
-                        else
-                        {
-                            gold += Mathf.Max(0, reward.dupeGold);   // 이미 가진 캐릭터 → 골드로 바꿔서 지급
-                        }
-                    }
-                    break;
-                default:
-                    Debug.LogWarning("[MailService] 지급 방법이 없는 아이템: " + reward.itemId + " (" + reward.itemType + ")");
-                    break;
-            }
-        }
-
-        // 캐릭터 잠금 해제 (캐릭터마다 저장 1번)
-        if (characters != null)
-            foreach (string key in unlocked) characters.UnlockCharacter(key);
-
+    private static string Summary(int gold, int jem, List<string> names)
+    {
         var parts = new List<string>();
         if (gold > 0) parts.Add("골드 " + gold.ToString("N0"));
         if (jem > 0) parts.Add("젬 " + jem.ToString("N0"));
         parts.AddRange(names);
-        string summary = string.Join(" · ", parts.ToArray());
-
-        if (gold <= 0 && jem <= 0)
-        {
-            done(true, summary);
-            return;
-        }
-
-        // 골드·젬은 합쳐서 한 번에 저장. 실패하면 기기에 적어 두고 다음에 로비에 들어올 때 다시 시도한다.
-        SavePendingGrant(gold, jem);
-        AddCurrencyWithRetry(gold, jem, 1, ok =>
-        {
-            if (ok) ClearPendingGrant();
-            done(ok, summary);
-        });
+        return string.Join(" · ", parts.ToArray());
     }
 
-    private static void AddCurrencyWithRetry(int gold, int jem, int retries, Action<bool> done)
+    private static int Added(JsonData result, string key)
     {
-        UserInfoManager info = UserInfoManager.Instance;
-        if (info == null)
-        {
-            done(false);
-            return;
-        }
-        info.AddCurrency(gold, jem,
-            () => GameSettingsRuntime.RunOnMainThread(() => done(true)),
-            () => GameSettingsRuntime.RunOnMainThread(() =>
-            {
-                if (retries > 0) AddCurrencyWithRetry(gold, jem, retries - 1, done);
-                else done(false);
-            }));
+        int value;
+        return int.TryParse(Str(result, key) ?? "0", out value) ? value : 0;
     }
 
-    private static string PendingKey()
+    private static void AddHeroNames(JsonData result, List<string> names)
     {
-        return "TAA_MailPendingGrant_" + CurrentUser();
-    }
-
-    private static void SavePendingGrant(int gold, int jem)
-    {
-        PlayerPrefs.SetString(PendingKey(), gold + "," + jem);
-        PlayerPrefs.Save();
-    }
-
-    private static void ClearPendingGrant()
-    {
-        PlayerPrefs.DeleteKey(PendingKey());
-        PlayerPrefs.Save();
-    }
-
-    /// <summary>지난번에 저장하지 못한 골드·젬이 있으면 다시 지급한다</summary>
-    private static void RetryPendingGrant()
-    {
-        string raw = PlayerPrefs.GetString(PendingKey(), "");
-        if (string.IsNullOrEmpty(raw) || UserInfoManager.Instance == null) return;
-        string[] parts = raw.Split(',');
-        int gold, jem;
-        if (parts.Length != 2 || !int.TryParse(parts[0], out gold) || !int.TryParse(parts[1], out jem))
-        {
-            ClearPendingGrant();
-            return;
-        }
-        AddCurrencyWithRetry(gold, jem, 0, ok =>
-        {
-            if (ok)
-            {
-                ClearPendingGrant();
-                Debug.Log("[MailService] 지난번에 지급하지 못한 우편 보상을 지급했어요. 골드 " + gold + " / 젬 " + jem);
-            }
-        });
+        JsonData heroes = Child(result, "addHeroes");
+        if (heroes == null || !heroes.IsArray) return;
+        for (int i = 0; i < heroes.Count; i++) names.Add("캐릭터 " + heroes[i]);
     }
 
     // ─────────────────────────────────────────────────────────────────────
@@ -691,16 +533,34 @@ public static class MailService
         {
             for (int i = 0; i < items.Count; i++)
             {
-                MailReward reward = ParseRewardEntry(items[i]);
-                if (reward != null) mail.rewards.Add(reward);
+                AddRewards(items[i], mail.rewards);
             }
         }
         else if (Child(post, "item") != null)
         {
-            MailReward reward = ParseRewardEntry(post);   // 예전 형식 : 아이템 1개
-            if (reward != null) mail.rewards.Add(reward);
+            AddRewards(post, mail.rewards);   // 예전 형식 : 아이템 1개
         }
         return mail;
+    }
+
+    /// <summary>보상 한 칸을 목록에 담는다. BUNDLE(시즌 순위 보상)은 골드와 젬 2개로 나눠 담는다.</summary>
+    private static void AddRewards(JsonData entry, List<MailReward> list)
+    {
+        MailReward reward = ParseRewardEntry(entry);
+        if (reward == null) return;
+        if (reward.itemType != "BUNDLE") { list.Add(reward); return; }
+
+        JsonData item = Child(entry, "item");
+        foreach (string type in new[] { "GOLD", "JEM" })
+        {
+            int amount;
+            if (!int.TryParse(Str(item, type.ToLowerInvariant()) ?? "0", out amount) || amount <= 0) continue;
+            list.Add(new MailReward
+            {
+                itemId = type.ToLowerInvariant(), itemName = type == "GOLD" ? "골드" : "젬", itemType = type,
+                iconKey = type.ToLowerInvariant(), grade = "", count = amount * Mathf.Max(1, reward.count)
+            });
+        }
     }
 
     /// <summary>{ "item": {차트 한 줄}, "itemCount": 개수 } 형태를 보상으로 바꾼다</summary>
@@ -754,8 +614,7 @@ public static class MailService
         JsonData item = Child(node, "item");
         if (item != null && item.IsObject)
         {
-            MailReward reward = ParseRewardEntry(node);
-            if (reward != null) list.Add(reward);
+            AddRewards(node, list);
             return;
         }
         foreach (string key in node.Keys) CollectRewards(node[key], list, depth + 1);

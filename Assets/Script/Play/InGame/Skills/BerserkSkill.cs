@@ -21,6 +21,8 @@ public class BerserkSkill : SkillBase
         if (berserkEffectObject != null) berserkEffectObject.SetActive(false);
     }
 
+    public override void ApplyChartDuration(float seconds) { duration = seconds; }
+
     protected override IEnumerator Run()
     {
         Broadcast(PhaseEffect, w => w.WriteBool(true));

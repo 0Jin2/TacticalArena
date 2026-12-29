@@ -16,6 +16,8 @@ public class HealInstantSkill : SkillBase
 
     private const byte PhaseEffect = 1;
 
+    public override void ApplyChartDuration(float seconds) { healDuration = seconds; }
+
     protected override IEnumerator Run()
     {
         Broadcast(PhaseEffect);

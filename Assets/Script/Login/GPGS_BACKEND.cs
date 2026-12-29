@@ -559,5 +559,6 @@ public class GPGS_BACKEND : MonoBehaviour
     private void ActivateTapToPlayUI()
     {
         tapToPlayUI.SetActive(true); // "Tap to Play" UI 활성화
+        LoginSync.Run();             // 서버 펑션: 새 계정이면 기본 데이터 생성
     }
 }

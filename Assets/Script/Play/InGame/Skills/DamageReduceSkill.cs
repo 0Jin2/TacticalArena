@@ -18,6 +18,8 @@ public class DamageReduceSkill : SkillBase
 
     private GameObject spawnedEffect;
 
+    public override void ApplyChartDuration(float seconds) { duration = seconds; }
+
     protected override IEnumerator Run()
     {
         Broadcast(PhaseEffect, w => w.WriteBool(true));

@@ -1,4 +1,4 @@
-using BackEnd;
+﻿using BackEnd;
 using BackEnd.Tcp;
 using System;
 using System.Collections;
@@ -35,7 +35,6 @@ public class BackendTDMManager : MonoBehaviour
 
     public static BackendTDMManager Instance { get; private set; }
 
-    private const string CHARACTER_TABLE = "Character";
     private static readonly string[] CharacterKeys = { "ChulWoo", "Jairo", "JinHyuk", "Leon", "Mirei", "Rubell", "SeoHee" };
 
     // 릴레이 메시지 타입
@@ -386,38 +385,9 @@ public class BackendTDMManager : MonoBehaviour
 
     private void LoadCharacterTable(Action onComplete)
     {
-        if (!Backend.IsInitialized)
-        {
-            Debug.LogWarning("[BackendTDM] 뒤끝이 초기화되지 않아 캐릭터 테이블 조회를 건너뜁니다.");
-            onComplete?.Invoke();
-            return;
-        }
-
-        Backend.GameData.GetMyData(CHARACTER_TABLE, new Where(), 1, result =>
-        {
-            characterUnlocks.Clear();
-            if (result.IsSuccess())
-            {
-                var rows = result.FlattenRows();
-                if (rows != null && rows.Count > 0)
-                {
-                    var row = rows[0];
-                    foreach (var key in CharacterKeys)
-                    {
-                        bool unlocked;
-                        if (row.ContainsKey(key) && bool.TryParse(row[key].ToString(), out unlocked))
-                            characterUnlocks[key] = unlocked;
-                    }
-                }
-            }
-            else
-            {
-                Debug.LogError("[BackendTDM] 캐릭터 테이블 조회 실패: " + result);
-            }
-
-            Debug.Log("[BackendTDM] 캐릭터 보유 정보: " + string.Join(", ", characterUnlocks.Select(kv => kv.Key + "=" + kv.Value)));
-            onComplete?.Invoke();
-        });
+        // 보유 영웅은 UserCharacterDataManager(서버 값)를 쓴다
+        characterUnlocks.Clear();
+        onComplete?.Invoke();
     }
 
     public bool IsCharacterUnlocked(string characterId)

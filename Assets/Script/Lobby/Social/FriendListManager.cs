@@ -33,22 +33,23 @@ public class FriendListManager : MonoBehaviour
         UpdateFriendListUI();
     }
 
+    // 받아 둔 목록을 바로 보여 주고, 상대가 바꾼 것이 있는지만 뒤에서 확인한다
     private void OnEnable()
     {
-        ClearFriendListUI();
-        FetchFriendList();
+        FriendCache.FriendsChanged += Redraw;
+        Redraw();
+        FriendCache.LoadFriends();
     }
 
-    private void ClearFriendListUI()
+    private void OnDisable()
     {
-        foreach (Transform child in friendListContent)
-        {
-            if (child.GetComponent<DontDestroyOnRefresh>() == null)
-            {
-                Destroy(child.gameObject);
-            }
-        }
-        nicknameSet.Clear();
+        FriendCache.FriendsChanged -= Redraw;
+    }
+
+    private void Redraw()
+    {
+        friendList = new List<FriendData>(FriendCache.Friends);
+        UpdateFriendListUI();
     }
 
     public void RemoveFriend(string inDate)
@@ -66,8 +67,7 @@ public class FriendListManager : MonoBehaviour
             if (callback.IsSuccess())
             {
                 Debug.Log($"✅ 친구 삭제 성공: {inDate}");
-                friendList.RemoveAll(friend => friend.InDate == inDate);
-                UpdateFriendListUI();
+                GameSettingsRuntime.RunOnMainThread(() => FriendCache.RemoveFriend(inDate));
             }
             else
             {
@@ -76,112 +76,9 @@ public class FriendListManager : MonoBehaviour
         });
     }
 
-    // 친구 데이터 패치 및 중복 방지
     public void FetchFriendList()
     {
-        Debug.Log("🔍 [DEBUG] 친구 목록 불러오기 요청");
-        Backend.Friend.GetFriendList(friendListCallback =>
-        {
-            if (friendListCallback.IsSuccess())
-            {
-                JsonData rows = friendListCallback.GetReturnValuetoJSON()["rows"];
-                Debug.Log($"✅ [DEBUG] 친구 목록 응답: {friendListCallback.GetReturnValuetoJSON()}");
-
-                friendList.Clear();
-                nicknameSet.Clear();
-
-                foreach (JsonData friend in rows)
-                {
-                    if (!friend.ContainsKey("inDate")) continue;
-                    string inDate = friend["inDate"]["S"].ToString();
-                    if (string.IsNullOrEmpty(inDate)) continue;
-                    FetchFriendInfo(inDate);
-                }
-            }
-            else
-            {
-                Debug.LogError($"❌ [ERROR] 친구 목록 불러오기 실패: {friendListCallback.GetMessage()}");
-            }
-        });
-    }
-
-    private void FetchFriendInfo(string inDate)
-    {
-        if (string.IsNullOrEmpty(inDate) || inDate == "JsonData object")
-        {
-            Debug.LogError("❌ [ERROR] FetchFriendInfo() 호출 실패 - inDate가 잘못됨.");
-            return;
-        }
-
-        Debug.Log($"🔍 [DEBUG] FetchFriendInfo() 호출 - inDate: {inDate}");
-
-        Backend.Social.GetUserInfoByInDate(inDate, userInfoCallback =>
-        {
-            if (userInfoCallback.IsSuccess())
-            {
-                JsonData userInfo = userInfoCallback.GetReturnValuetoJSON();
-                string nickname = userInfo["row"]["nickname"].ToString();
-                Debug.Log($"✅ [DEBUG] 닉네임 조회 성공: {nickname}");
-
-                // 🔥 레벨 가져오기 추가
-                FetchFriendLevel(nickname, inDate);
-            }
-            else
-            {
-                Debug.LogError($"❌ [ERROR] 닉네임 조회 실패: {userInfoCallback.GetErrorCode()} - {userInfoCallback.GetMessage()}");
-                Debug.LogError($"❌ [ERROR] 닉네임 조회 실패한 inDate: {inDate}");
-            }
-        });
-    }
-
-    private void FetchFriendLevel(string nickname, string inDate)
-    {
-        Where where = new Where();
-        where.Equal("owner_inDate", inDate);
-
-        Backend.GameData.Get("UserInfo", where, 1, dataCallback =>
-        {
-            if (dataCallback.IsSuccess())
-            {
-                JsonData rows = dataCallback.GetReturnValuetoJSON()["rows"];
-                Debug.Log($"✅ [DEBUG] 레벨 데이터 응답: {dataCallback.GetReturnValuetoJSON()}");
-
-                if (rows.Count == 0 || !rows[0].ContainsKey("level"))
-                {
-                    Debug.LogError("❌ [ERROR] UserInfo 테이블에 level 데이터가 없음!");
-                    return;
-                }
-
-                JsonData levelData = rows[0]["level"];
-                Debug.Log($"🔍 [DEBUG] level 값 (원본): {levelData.ToJson()}");
-
-                int level = 1; // 기본값 설정
-
-                // 🔥 level 값이 {"N": "1"} 형태일 경우 변환
-                if (levelData.ContainsKey("N"))
-                {
-                    string levelString = levelData["N"].ToString();
-                    if (!int.TryParse(levelString, out level))
-                    {
-                        Debug.LogError($"❌ [ERROR] level 값을 int로 변환할 수 없음. level: {levelString}");
-                        return;
-                    }
-                }
-                else
-                {
-                    Debug.LogError("❌ [ERROR] level 값이 예상한 형식이 아님.");
-                    return;
-                }
-
-                Debug.Log($"✅ [DEBUG] 레벨 변환 성공: {level}");
-                friendList.Add(new FriendData(nickname, level, inDate));
-                UpdateFriendListUI();
-            }
-            else
-            {
-                Debug.LogError($"❌ [ERROR] 레벨 조회 실패: {dataCallback.GetErrorCode()} - {dataCallback.GetMessage()}");
-            }
-        });
+        FriendCache.LoadFriends();
     }
 
     private void UpdateFriendListUI()

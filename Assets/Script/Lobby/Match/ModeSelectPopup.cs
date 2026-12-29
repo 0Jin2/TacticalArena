@@ -176,8 +176,6 @@ public class ModeSelectPopup : MonoBehaviour
     [Header("랭크 티어 / 점수")]
     [SerializeField] private List<TierEntry> tiers = new List<TierEntry>();
     [SerializeField] private int rankStartPoint = 1000;               // 점수가 아직 없을 때 (시즌 시작 점수)
-    [SerializeField] private string rankPointTable = "UserInfo";      // 뒤끝 테이블 이름
-    [SerializeField] private string rankPointColumn = "rankPoint";    // 점수 칸 이름
 
     [Header("자세히 보기 ([?])")]
     [SerializeField] private GameObject detailRoot;
@@ -255,6 +253,7 @@ public class ModeSelectPopup : MonoBehaviour
     public void Open()
     {
         if (pageRoot == null) return;
+        if (IsPartyMember()) { LobbyToast.Show(MemberNotice, noticeText); return; }
         pageRoot.SetActive(true);
         if (detailRoot != null) detailRoot.SetActive(false);
         if (noticeText != null) noticeText.text = IsMatchBusy() ? "매칭 중에는 모드를 바꿀 수 없어요." : string.Empty;
@@ -276,8 +275,16 @@ public class ModeSelectPopup : MonoBehaviour
             if (noticeText != null) noticeText.text = "매칭 중에는 모드를 바꿀 수 없어요. 매칭을 먼저 취소해 주세요.";
             return;
         }
+        if (IsPartyMember()) { LobbyToast.Show(MemberNotice, noticeText); Close(); return; }
         CategoryEntry category = FindCategory(viewKey);
         if (category == null) return;
+
+        string entryProblem = MatchEntryRule.Check(category.modeKey);   // 파티 인원, 랭크 조건
+        if (entryProblem != null)
+        {
+            if (noticeText != null) noticeText.text = entryProblem;
+            return;
+        }
 
         PlayerPrefs.SetString(SavedModeKey, category.modeKey);
         PlayerPrefs.SetString(SavedPrefix + category.modeKey + "_Mode", category.randomOnly ? "" : pendingMode ?? "");
@@ -380,8 +387,14 @@ public class ModeSelectPopup : MonoBehaviour
             {
                 if (categoryTemplate != null && child == categoryTemplate.transform) continue;
                 SetTileSelected(child, child.name == "Category_" + category.modeKey);
+
+                // 지금 들어갈 수 없는 방식은 글자를 회색으로
+                TMP_Text label = LobbyUIUtil.Find<TMP_Text>(child, "Label");
+                if (label != null && MatchEntryRule.Check(child.name.Substring("Category_".Length)) != null)
+                    label.color = Color.gray;
             }
         }
+        if (noticeText != null && !IsMatchBusy()) noticeText.text = MatchEntryRule.Check(category.modeKey) ?? string.Empty;
 
         // 랭크 화면 : 모드 · 맵 줄 대신 시즌 정보 + 내 티어
         bool rankView = category.showRankPanel && rankViewRoot != null;
@@ -634,33 +647,25 @@ public class ModeSelectPopup : MonoBehaviour
         return seasonName + " · 기간 " + seasonLengthMonths + "개월";
     }
 
-    // 뒤끝 UserInfo 테이블의 rankPoint 읽기 (없으면 시작 점수)
+    // 서버(user_rank)의 랭크 점수 읽기
     private void LoadRankPoint()
     {
         if (rankPointLoading) return;
         rankPointLoading = true;
         SetTierLoading("불러오는 중...");
 
-        Backend.GameData.GetMyData(rankPointTable, new Where(), 1, result =>
+        ShopServer.Refresh(ok =>
         {
             rankPointLoading = false;
             if (this == null) return;
 
-            if (!result.IsSuccess())
+            if (!ok)
             {
-                Debug.LogWarning("[ModeSelectPopup] 랭크 점수 불러오기 실패: " + result.GetErrorCode() + " / " + result.GetMessage());
                 SetTierLoading("점수를 불러오지 못했어요");
                 return;
             }
 
-            int point = rankStartPoint;
-            var rows = result.FlattenRows();
-            if (rows.Count > 0 && rows[0].ContainsKey(rankPointColumn))
-            {
-                int value;
-                if (int.TryParse(rows[0][rankPointColumn].ToString(), out value)) point = value;
-            }
-            rankPoint = point;
+            rankPoint = ShopServer.RankPoint;
             rankPointLoaded = true;
 
             CategoryEntry category = FindCategory(viewKey);
@@ -780,6 +785,14 @@ public class ModeSelectPopup : MonoBehaviour
     // ─────────────────────────────────────────────────────────────────────
     // 도우미
     // ─────────────────────────────────────────────────────────────────────
+
+    private const string MemberNotice = "파티장만 모드를 선택할 수 있습니다.";
+
+    private bool IsPartyMember()
+    {
+        BACKEND_MATCH match = BACKEND_MATCH.Instance;
+        return match != null && match.IsPartyMember;
+    }
 
     // 매칭을 찾는 중이거나 게임에 들어가는 중인지
     private bool IsMatchBusy()

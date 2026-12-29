@@ -60,6 +60,7 @@ public class PlayerEntity : MonoBehaviour
     private readonly List<Renderer> shownRenderers = new List<Renderer>();
     private Collider2D[] colliders;
     private Rigidbody2D body;
+    private CharacterStatData runtimeStat;   // 차트 값을 덮어쓴 복사본 (사라질 때 같이 지운다)
 
     private void Awake()
     {
@@ -95,13 +96,22 @@ public class PlayerEntity : MonoBehaviour
         All.Add(this);
         if (IsMine) Local = this;
 
+        // 뒤끝 차트(HeroStat / WeaponStat) 값 적용. 부품 초기화보다 먼저 해야 체력/탄창에 반영된다.
+        CharacterStatData chartStat = GameChartData.BuildStat(def.characterId, stat);
+        if (chartStat != stat) { stat = chartStat; runtimeStat = chartStat; }
+
         // 부품 초기화 (순서 중요: Motor/Health 가 먼저)
         if (Motor != null) Motor.Setup(this);
         if (Health != null) Health.Setup(this);
         if (Combat != null) Combat.Setup(this);
         if (Anim != null) Anim.Setup(this);
         if (Input != null) Input.Setup(this);
-        if (Skill != null) Skill.Setup(this);
+        if (Skill != null)
+        {
+            Skill.Setup(this);
+            float duration = GameChartData.SkillDuration(def.characterId);
+            if (duration > 0f) Skill.ApplyChartDuration(duration);
+        }
         if (Sync != null) Sync.Setup(this);
 
         IsInitialized = true;
@@ -209,5 +219,6 @@ public class PlayerEntity : MonoBehaviour
         All.Remove(this);
         if (Local == this) Local = null;
         if (OnDespawned != null) OnDespawned(this);
+        if (runtimeStat != null) Destroy(runtimeStat);
     }
 }

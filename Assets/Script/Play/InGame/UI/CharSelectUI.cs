@@ -382,11 +382,15 @@ public class CharSelectUI : MonoBehaviour
     }
 
     /// <summary>[CharacterButton] 고를 수 없는 캐릭터를 눌렀을 때 이유를 알림으로 띄운다.</summary>
-    public void ShowBlockedNotice(CharacterBlockReason reason)
+    public void ShowBlockedNotice(CharacterBlockReason reason, string characterId = null)
     {
         switch (reason)
         {
             case CharacterBlockReason.NotOwned: ShowNotice(notOwnedMessage); break;
+            case CharacterBlockReason.EmergencyLocked:
+                string lockText = GameChartData.HeroLockMessage(characterId);   // 차트의 message 칸
+                ShowNotice(string.IsNullOrEmpty(lockText) ? "점검 중인 영웅입니다." : lockText);
+                break;
             case CharacterBlockReason.TeammateUsing: ShowNotice(teammateUsingMessage); break;
             case CharacterBlockReason.ReadyLocked: ShowNotice(readyLockedMessage); break;
             case CharacterBlockReason.TimeOver: ShowNotice(timeOverMessage); break;
@@ -462,7 +466,7 @@ public class CharSelectUI : MonoBehaviour
             {
                 if (b == null || b.characterDef == null) continue;
                 b.RefreshLock(IsTutorial);
-                if (!b.IsLocked && !IsTakenByTeammate(b.CharacterId)) candidates.Add(b.CharacterId);
+                if (!b.IsLocked && !GameChartData.IsHeroLocked(b.CharacterId) && !IsTakenByTeammate(b.CharacterId)) candidates.Add(b.CharacterId);
             }
         }
         if (candidates.Count > 0) return candidates[Random.Range(0, candidates.Count)];
@@ -471,6 +475,7 @@ public class CharSelectUI : MonoBehaviour
         if (catalog != null)
         {
             string id = catalog.RandomId(cid => IsTakenByTeammate(cid)
+                || GameChartData.IsHeroLocked(cid)
                 || (!IsTutorial && UserCharacterDataManager.Instance != null && UserCharacterDataManager.Instance.IsCharacterLocked(cid)));
             if (!string.IsNullOrEmpty(id)) return id;
         }

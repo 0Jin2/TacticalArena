@@ -130,6 +130,14 @@ public class PlayerHealth : MonoBehaviour, IDamageTarget
         if (IsInvulnerable && !info.IsTrue) return;
 
         int dmg = Mathf.Max(0, info.Amount);
+
+        // 핵 방지: 기본 공격 피해가 공격자의 차트 값보다 크면 차트 값까지만 인정한다.
+        if (info.Cause == DeathCause.Weapon)
+        {
+            var attacker = PlayerEntity.Get(info.Attacker);
+            int limit = attacker != null ? GameChartData.WeaponDamage(attacker.CharacterId) : 0;
+            if (limit > 0 && dmg > limit) dmg = limit;
+        }
         if (!info.IsTrue)
         {
             if (TempShield > 0)

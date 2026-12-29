@@ -9,23 +9,51 @@ public class IAPManager : MonoBehaviour, IStoreListener
     private static IStoreController storeController;
     private static IExtensionProvider storeExtensionProvider;
 
-    [Header("UI Prefab")]
-    public GameObject productUIPrefab; // IAPProductUI 프리팹
-    public Transform contentRoot;       // 상품 UI가 배치될 부모 (ScrollView Content 등)
+    [Header("결과 안내 (결제창이 닫혀 있을 때)")]
     public GameObject resultPopupPrefab; // ResultPopup 프리팹
     public Transform popupParent;        // 팝업이 표시될 Canvas Transform
 
     [System.Serializable]
     public class ProductInfo
     {
-        public string id;       // 콘솔 Product ID
-        public string title;    // 상품 이름
-        public Sprite icon;     // 아이콘
-        public int rewardJem;   // 지급할 젬 수량
+        public string id;       // Google Play 콘솔의 제품 ID
     }
 
-    [Header("상품 목록")]
+    [Header("상품 목록 (화면은 CurrencyShopUI 가 그린다)")]
     public List<ProductInfo> products = new List<ProductInfo>();
+
+    /// <summary>결제 중이거나 서버가 영수증을 확인하는 중</summary>
+    public static bool Busy { get; private set; }
+    /// <summary>가격을 받았거나 Busy 가 바뀔 때</summary>
+    public static event System.Action StateChanged;
+
+    public static void ReleaseBusy() { SetBusy(false); }
+
+    private static void SetBusy(bool value)
+    {
+        Busy = value;
+        if (StateChanged != null) StateChanged();
+    }
+
+    /// <summary>스토어가 알려 준 가격 글자. 아직 팔 수 없는 상품이면 null</summary>
+    public string PriceString(string productId)
+    {
+        Product product = Find(productId);
+        return product != null ? product.metadata.localizedPriceString : null;
+    }
+
+    public decimal PriceValue(string productId)
+    {
+        Product product = Find(productId);
+        return product != null ? product.metadata.localizedPrice : 0;
+    }
+
+    private static Product Find(string productId)
+    {
+        if (storeController == null) return null;
+        Product product = storeController.products.WithID(productId);
+        return product != null && product.availableToPurchase ? product : null;
+    }
 
     private void Awake()
     {
@@ -59,20 +87,8 @@ public class IAPManager : MonoBehaviour, IStoreListener
         storeController = controller;
         storeExtensionProvider = extensions;
 
-        // UI 생성
-        foreach (var p in products)
-        {
-            var obj = Instantiate(productUIPrefab, contentRoot);
-            var ui = obj.GetComponent<IAPProductUI>();
-
-            Product product = storeController.products.WithID(p.id);
-            string localizedPrice = product != null ? product.metadata.localizedPriceString : "???";
-
-            ui.Setup(p.title, p.icon, localizedPrice, () =>
-            {
-                BuyProduct(p.id);
-            });
-        }
+        ShopServer.Refresh();
+        SetBusy(false);   // 결제창에 가격을 다시 그리게 알림
     }
 
     public void OnInitializeFailed(InitializationFailureReason error)
@@ -91,32 +107,44 @@ public class IAPManager : MonoBehaviour, IStoreListener
     {
         Debug.Log($"🎉 구매 성공: {e.purchasedProduct.definition.id}");
 
-        var info = products.Find(p => p.id == e.purchasedProduct.definition.id);
-        if (info != null)
+        // 서버가 영수증을 확인하고 젬을 준 뒤에만 "구매 확정"한다.
+        // 그 전에 앱이 꺼지면 다음 실행 때 같은 결제가 다시 전달되어 이어서 처리된다.
+        Product product = e.purchasedProduct;
+        var param = new BackEnd.Param();
+        param.Add("receipt", product.receipt);
+        SetBusy(true);
+        ShopServer.Call("purchase", param, json =>
         {
-            int amount = info.rewardJem;
-            UserInfoManager.Instance.AddJem(amount, () =>
+            storeController.ConfirmPendingPurchase(product);
+            SetBusy(false);
+            int added = int.Parse(json["added"].ToString());
+            if (added > 0) ShowPopup($"💎 젬 {added:N0}개가 성공적으로 지급되었습니다!");
+        }, error =>
+        {
+            SetBusy(false);
+            if (error == "test receipt")
             {
-                ShowPopup($"💎 젬 {amount}개가 성공적으로 지급되었습니다!");
-            });
-        }
-        else
-        {
-            Debug.LogWarning("⚠️ 등록되지 않은 상품 ID");
-            ShowPopup("⚠️ 등록되지 않은 상품입니다.");
-        }
+                storeController.ConfirmPendingPurchase(product);
+                ShowPopup("에디터 시험 결제에는 젬을 지급하지 않아요.\n휴대폰에서 시험해 주세요.");
+                return;
+            }
+            ShowPopup("결제 확인에 실패했어요.\n게임을 다시 켜면 다시 확인합니다.");
+        });
 
-        return PurchaseProcessingResult.Complete;
+        return PurchaseProcessingResult.Pending;
     }
 
     public void OnPurchaseFailed(Product product, PurchaseFailureReason failureReason)
     {
+        SetBusy(false);
         Debug.LogWarning($"❌ 구매 실패: {product.definition.id}, 이유={failureReason}");
-        ShowPopup($"구매 실패: {failureReason}");
+        ShowPopup(failureReason == PurchaseFailureReason.UserCancelled ? "결제를 취소했어요." : $"구매 실패: {failureReason}");
     }
 
     public void BuyProduct(string productId)
     {
+        if (Busy) return;
+
         if (storeController == null)
         {
             Debug.LogWarning("❌ IAP 미초기화 상태에서 구매 시도");
@@ -124,9 +152,18 @@ public class IAPManager : MonoBehaviour, IStoreListener
             return;
         }
 
+        // 서버 차트에 없는 상품은 결제창을 열지 않는다 (돈만 나가고 젬을 못 받는 일 방지)
+        if (ShopServer.IapJem(productId) <= 0)
+        {
+            ShopServer.Refresh();
+            ShowPopup("이 상품은 판매 준비 중이에요.");
+            return;
+        }
+
         Product product = storeController.products.WithID(productId);
         if (product != null && product.availableToPurchase)
         {
+            SetBusy(true);
             storeController.InitiatePurchase(productId);
         }
         else
@@ -138,9 +175,12 @@ public class IAPManager : MonoBehaviour, IStoreListener
 
     private void ShowPopup(string message)
     {
-        if (resultPopupPrefab != null && popupParent != null)
+        if (CurrencyShopUI.Notify(message)) return;
+
+        IAPManager host = Instance != null ? Instance : this;
+        if (host.resultPopupPrefab != null && host.popupParent != null)
         {
-            var popup = Instantiate(resultPopupPrefab, popupParent);
+            var popup = Instantiate(host.resultPopupPrefab, host.popupParent);
             var script = popup.GetComponent<ResultPopup>();
             if (script != null)
             {

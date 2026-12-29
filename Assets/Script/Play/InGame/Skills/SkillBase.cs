@@ -57,6 +57,9 @@ public abstract class SkillBase : MonoBehaviour
 
     protected virtual void OnSetup() { }
 
+    /// <summary>뒤끝 HeroStat 차트의 duration(지속 시간) 적용. 각 스킬이 자기 시간 값에 넣는다.</summary>
+    public virtual void ApplyChartDuration(float seconds) { }
+
     // ═════════════════════════════════════════════════════════════════════════
     #region 사용
 

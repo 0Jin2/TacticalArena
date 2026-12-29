@@ -38,6 +38,8 @@ public class ChargeShotSkill : SkillBase, IAttackOverride
     /// <summary>충전 중 공격 버튼 입력 (PlayerCombat 이 호출)</summary>
     public void OnAttackPressed() { fireRequested = true; }
 
+    public override void ApplyChartDuration(float seconds) { keepSeconds = seconds; }
+
     protected override IEnumerator Run()
     {
         fireRequested = false;

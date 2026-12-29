@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using TMPro;
+using BackEnd;
 
 public class Login_Lobby : MonoBehaviour
 {
@@ -57,11 +58,21 @@ public class Login_Lobby : MonoBehaviour
         float minDisplayTime = 3f; // 최소 유지 시간
         float elapsed = 0f;
 
+        // 로비의 창들에 보여 줄 값을 로딩 화면이 떠 있는 동안 미리 받는다
+        // 전부 받을 때까지 로비로 넘어가지 않는다 (로그인 전이면 받을 것이 없으므로 그냥 넘어감)
+        bool loggedIn = Backend.IsInitialized && !string.IsNullOrEmpty(Backend.UserInDate);
+        bool ready = !loggedIn;
+        if (loggedIn)
+        {
+            StartCoroutine(PreloadUntilReady(() => ready = true));
+            FriendCache.Preload();
+        }
+
         while (!operation.isDone)
         {
             elapsed += Time.deltaTime;
 
-            if (operation.progress >= 0.9f && elapsed >= minDisplayTime)
+            if (operation.progress >= 0.9f && elapsed >= minDisplayTime && ready)
             {
                 Debug.Log("로딩 완료 및 최소 표시 시간 충족");
                 operation.allowSceneActivation = true; // 씬 전환 허용
@@ -71,6 +82,25 @@ public class Login_Lobby : MonoBehaviour
         }
 
         loadingScreen.SetActive(false); // 로딩 화면 비활성화 (필요시)
+    }
+
+    // 정보를 다 받을 때까지 기다린다. 실패하면 3초 뒤에 다시 요청한다.
+    private IEnumerator PreloadUntilReady(System.Action done)
+    {
+        bool success = false;
+        while (!success)
+        {
+            bool answered = false;
+            ShopServer.Preload(ok => { success = ok; answered = true; });
+            yield return new WaitUntil(() => answered);
+            if (!success)
+            {
+                // 기다리는 사이에 서버 점검이 시작됐을 수 있다 → 점검이면 알림 팝업이 뜬다
+                if (ServerStatusGuard.Instance != null) ServerStatusGuard.Instance.CheckBeforeEnter(_ => { });
+                yield return new WaitForSecondsRealtime(3f);
+            }
+        }
+        done();
     }
 
     private IEnumerator ShowRandomLoadingMessages()

@@ -95,6 +95,7 @@ public class SettingsPopupBinder : MonoBehaviour
         BindButton("Coupon", OpenCoupon);
         if (!inGame) BindButton("CustomerCenter", OpenCustomerCenter);   // 고객센터는 로비에만 있음
         BindButton("Terms", OpenTerms);
+        BindButton("Privacy", OpenPrivacy);
 
         GameSettings.Changed += Refresh;
         Refresh();
@@ -173,7 +174,11 @@ public class SettingsPopupBinder : MonoBehaviour
     }
 
     /// <summary>이용약관 : 뒤끝 콘솔 > 정책 관리에 등록한 이용약관 주소를 연다.</summary>
-    private void OpenTerms()
+    private void OpenTerms() { OpenPolicy("termsURL", "이용약관"); }
+    private void OpenPrivacy() { OpenPolicy("privacyURL", "개인정보 처리방침"); }
+
+    // 뒤끝 콘솔에 등록한 정책 주소를 읽어 브라우저로 연다
+    private void OpenPolicy(string urlKey, string title)
     {
         if (!LoggedIn)
         {
@@ -193,12 +198,12 @@ public class SettingsPopupBinder : MonoBehaviour
                     if (json != null && json.ContainsKey("policy"))
                     {
                         var policy = json["policy"];
-                        if (policy != null && policy.ContainsKey("termsURL") && policy["termsURL"] != null)
-                            url = policy["termsURL"].ToString();
+                        if (policy != null && policy.ContainsKey(urlKey) && policy[urlKey] != null)
+                            url = policy[urlKey].ToString();
                     }
                 }
             }
-            catch (Exception e) { Debug.LogWarning("[설정] 이용약관 정보를 읽지 못했어요: " + e.Message); }
+            catch (Exception e) { Debug.LogWarning("[설정] " + title + " 정보를 읽지 못했어요: " + e.Message); }
 
             if (!string.IsNullOrEmpty(url))
             {
@@ -207,8 +212,8 @@ public class SettingsPopupBinder : MonoBehaviour
             }
             else
             {
-                Notice("이용약관이 아직 준비되지 않았어요.");
-                if (bro != null && !bro.IsSuccess()) Debug.LogWarning("[설정] 이용약관 불러오기 실패: " + bro);
+                Notice(title + " 주소가 아직 등록되지 않았어요.");
+                if (bro != null && !bro.IsSuccess()) Debug.LogWarning("[설정] " + title + " 불러오기 실패: " + bro);
             }
         }));
     }

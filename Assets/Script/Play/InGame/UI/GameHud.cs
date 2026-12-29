@@ -966,7 +966,7 @@ public class GameHud : MonoBehaviour
         if (reporter != null) { reporter.ReturnToLobby(); yield break; }
 
         string scene = flow != null && flow.Config != null ? flow.Config.lobbySceneName : "LobbyPage";
-        SceneManager.LoadScene(scene);
+        LobbyReturn.Go(scene);
     }
 
     #endregion

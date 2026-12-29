@@ -1,10 +1,10 @@
-using UnityEngine;
+ï»¿using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
 public class CharacterDetailPanelUI : MonoBehaviour
 {
-    [Header("ÃÑ±â/½ºÅ³/½ºÅÈ UI")]
+    [Header("ì´ê¸°/ìŠ¤í‚¬/ìŠ¤íƒ¯ UI")]
     public Image weaponImage;
     public TMP_Text weaponDescriptionText;
     public Image skillIconImage;
@@ -17,10 +17,10 @@ public class CharacterDetailPanelUI : MonoBehaviour
     public GameObject buyButtonObj;
 
     public GameObject buyCompletePopupObj;
-    public Button goldBuyButton; // °ñµå ±¸¸Å ¹öÆ°
-    public Button jemBuyButton;  // Áª ±¸¸Å ¹öÆ°
-    public TMP_Text goldBuyPriceText; // °ñµå ±¸¸Å ¹öÆ° ³» ÅØ½ºÆ®
-    public TMP_Text jemBuyPriceText;  // Áª ±¸¸Å ¹öÆ° ³» ÅØ½ºÆ®
+    public Button goldBuyButton; // ê³¨ë“œ êµ¬ë§¤ ë²„íŠ¼
+    public Button jemBuyButton;  // ì ¬ êµ¬ë§¤ ë²„íŠ¼
+    public TMP_Text goldBuyPriceText; // ê³¨ë“œ êµ¬ë§¤ ë²„íŠ¼ ë‚´ í…ìŠ¤íŠ¸
+    public TMP_Text jemBuyPriceText;  // ì ¬ êµ¬ë§¤ ë²„íŠ¼ ë‚´ í…ìŠ¤íŠ¸
 
     private CharacterDisplayData currentData;
     private int userGold = 0;
@@ -31,7 +31,7 @@ public class CharacterDetailPanelUI : MonoBehaviour
         if (goldBuyButton != null) goldBuyButton.onClick.AddListener(OnClickGoldBuy);
         if (jemBuyButton != null) jemBuyButton.onClick.AddListener(OnClickJemBuy);
 
-        // ÀçÈ­ º¯°æ ½Ã Ç×»ó ¹öÆ° °»½Å
+        // ìž¬í™” ë³€ê²½ ì‹œ í•­ìƒ ë²„íŠ¼ ê°±ì‹ 
         UserInfoManager.Instance.onCurrencyChanged += (g, j) =>
         {
             RefreshBuyButtonUI();
@@ -60,7 +60,7 @@ public class CharacterDetailPanelUI : MonoBehaviour
         if (goldBuyPriceText) goldBuyPriceText.text = data.goldPrice.ToString();
         if (jemBuyPriceText) jemBuyPriceText.text = data.gemPrice.ToString();
 
-        // Ä³¸¯ÅÍ ¹Ù²Ü ¶§¸¶´Ù ¹öÆ° »óÅÂ Áï½Ã °»½Å
+        // ìºë¦­í„° ë°”ê¿€ ë•Œë§ˆë‹¤ ë²„íŠ¼ ìƒíƒœ ì¦‰ì‹œ ê°±ì‹ 
         RefreshBuyButtonUI();
     }
 
@@ -75,7 +75,7 @@ public class CharacterDetailPanelUI : MonoBehaviour
 
         bool isLocked = UserCharacterDataManager.Instance.IsCharacterLocked(currentData.characterDataKey);
 
-        // ÀÌ¹Ì Àá±ÝÇØÁ¦ »óÅÂ¸é ¹öÆ° ºñÈ°¼ºÈ­
+        // ì´ë¯¸ ìž ê¸ˆí•´ì œ ìƒíƒœë©´ ë²„íŠ¼ ë¹„í™œì„±í™”
         if (!isLocked)
         {
             if (goldBuyButton != null) goldBuyButton.interactable = false;
@@ -88,7 +88,7 @@ public class CharacterDetailPanelUI : MonoBehaviour
             if (buyButtonObj != null) buyButtonObj.SetActive(true);
         }
 
-        // **¿©±â¼­ Ç×»ó ÃÖ½Å ÀçÈ­ »óÅÂ¸¦ UserInfoManager¿¡¼­ Á÷Á¢ °¡Á®¿È**
+        // **ì—¬ê¸°ì„œ í•­ìƒ ìµœì‹  ìž¬í™” ìƒíƒœë¥¼ UserInfoManagerì—ì„œ ì§ì ‘ ê°€ì ¸ì˜´**
         int userGold = UserInfoManager.Instance.GetGold();
         int userJem = UserInfoManager.Instance.GetJem();
 
@@ -99,56 +99,24 @@ public class CharacterDetailPanelUI : MonoBehaviour
             jemBuyButton.interactable = (userJem >= currentData.gemPrice);
     }
 
-    public void OnClickGoldBuy()
+    public void OnClickGoldBuy() { Buy("gold"); }
+
+    public void OnClickJemBuy() { Buy("jem"); }
+
+    private void Buy(string currency)
     {
         if (currentData == null) return;
-        int userGold = UserInfoManager.Instance.GetGold();
-        if (userGold < currentData.goldPrice) return;
-
-        UserInfoManager.Instance.ConsumeCurrency(currentData.goldPrice, 0, () =>
+        CharacterDisplayData data = currentData;
+        var param = new BackEnd.Param();
+        param.Add("heroKey", data.characterDataKey);
+        param.Add("currency", currency);
+        ShopServer.Call("buyHero", param, json =>
         {
-            UserCharacterDataManager.Instance.UnlockCharacter(currentData.characterDataKey);
             RefreshBuyButtonUI();
-
-            if (buyCompletePopupObj != null)
-                buyCompletePopupObj.SetActive(false);
+            if (buyCompletePopupObj != null) buyCompletePopupObj.SetActive(false);
+            foreach (var btn in FindObjectsByType<CharacterSelectButtonUI>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                if (btn.displayData != null && btn.displayData.characterDataKey == data.characterDataKey) btn.UnlockAndHideLockIcon();
         });
-
-        var selectButtons = FindObjectsOfType<CharacterSelectButtonUI>();
-        foreach (var btn in selectButtons)
-        {
-            if (btn.displayData != null && btn.displayData.characterDataKey == currentData.characterDataKey)
-            {
-                btn.UnlockAndHideLockIcon();
-                break;
-            }
-        }
-    }
-
-    public void OnClickJemBuy()
-    {
-        if (currentData == null) return;
-        int userJem = UserInfoManager.Instance.GetJem();
-        if (userJem < currentData.gemPrice) return;
-
-        UserInfoManager.Instance.ConsumeCurrency(0, currentData.gemPrice, () =>
-        {
-            UserCharacterDataManager.Instance.UnlockCharacter(currentData.characterDataKey);
-            RefreshBuyButtonUI();
-
-            if (buyCompletePopupObj != null)
-                buyCompletePopupObj.SetActive(false);
-        });
-
-        var selectButtons = FindObjectsOfType<CharacterSelectButtonUI>();
-        foreach (var btn in selectButtons)
-        {
-            if (btn.displayData != null && btn.displayData.characterDataKey == currentData.characterDataKey)
-            {
-                btn.UnlockAndHideLockIcon();
-                break;
-            }
-        }
     }
 
     public void ApplyLockState(bool isLocked)

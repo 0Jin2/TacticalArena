@@ -1,5 +1,22 @@
 {
   "dependencies": {
+    "com.backnd.database": {
+      "version": "1.0.3",
+      "depth": 0,
+      "source": "registry",
+      "dependencies": {
+        "com.backnd.tools": "0.0.6",
+        "com.unity.nuget.newtonsoft-json": "3.2.2"
+      },
+      "url": "https://registry.npmjs.org"
+    },
+    "com.backnd.tools": {
+      "version": "0.0.6",
+      "depth": 1,
+      "source": "registry",
+      "dependencies": {},
+      "url": "https://registry.npmjs.org"
+    },
     "com.coplaydev.unity-mcp": {
       "version": "https://github.com/CoplayDev/unity-mcp.git?path=/MCPForUnity#v10.3.0",
       "depth": 0,

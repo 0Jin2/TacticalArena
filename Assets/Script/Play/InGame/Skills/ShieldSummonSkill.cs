@@ -23,6 +23,8 @@ public class ShieldSummonSkill : SkillBase
     private readonly Dictionary<byte, BarrierActor> barriers = new Dictionary<byte, BarrierActor>();
     private byte nextSlot = 1;
 
+    public override void ApplyChartDuration(float seconds) { barrierDuration = seconds; }
+
     protected override IEnumerator Run()
     {
         if (barrierPrefab == null || spawnPoint == null)

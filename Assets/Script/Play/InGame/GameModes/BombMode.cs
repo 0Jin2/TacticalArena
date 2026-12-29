@@ -33,11 +33,11 @@ public class BombMode : GameModeBase
     public int totalRounds = 5;                       // 전체 라운드 수 (5 = 5판 3선승)
     [Tooltip("1라운드에 폭탄을 설치하는 팀")]
     public NetTeam firstInstallerTeam = NetTeam.Red;  // 1라운드에 폭탄을 설치하는 팀
-    public float roundSeconds = 300f;                 // 한 라운드 제한 시간(초)
+    public float roundSeconds = 120f;                 // 한 라운드 제한 시간(초)
     [Tooltip("폭탄 설치 후 폭발까지의 시간")]
-    public float bombCountdownSeconds = 60f;          // 설치 후 폭발까지 시간(초)
-    public float plantSeconds = 6f;                   // 폭탄 설치에 걸리는 시간(초)
-    public float defuseSeconds = 6f;                  // 폭탄 해제에 걸리는 시간(초)
+    public float bombCountdownSeconds = 30f;          // 설치 후 폭발까지 시간(초)
+    public float plantSeconds = 7f;                   // 폭탄 설치에 걸리는 시간(초)
+    public float defuseSeconds = 5f;                  // 폭탄 해제에 걸리는 시간(초)
     [Tooltip("라운드가 끝나고 다음 라운드가 시작되기까지의 대기 시간")]
     public float betweenRoundsSeconds = 2f;           // 라운드 사이 대기 시간(초)
     [Tooltip("라운드 시작 시 모든 캐릭터를 시작 위치로 되살린다. (1라운드는 이미 시작 위치이므로 제외)")]

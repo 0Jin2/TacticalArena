@@ -1,4 +1,4 @@
-using BackEnd;
+﻿using BackEnd;
 using BackEnd.Tcp;
 using System;
 using System.Collections;
@@ -57,6 +57,14 @@ public partial class BACKEND_MATCH : MonoBehaviour
     [SerializeField] private List<string> classicMapSceneNames = new List<string>();  // 클래식으로 매칭됐을 때 열릴 씬 이름 목록 (씬 파일 이름과 똑같이)
     [SerializeField] private List<string> arcadeMapSceneNames = new List<string>();   // 아케이드로 매칭됐을 때 열릴 씬 이름 목록
     [SerializeField] private List<string> rankMapSceneNames = new List<string>();     // 랭크로 매칭됐을 때 열릴 씬 이름 목록
+
+    // 맵마다 따로 있는 매치 카드(대기열). 고른 맵의 대기열에서만 찾으므로 다른 맵이 걸리지 않는다.
+    [Serializable] public class MapCard { public string sceneName; public string cardInDate; }
+    [SerializeField] private List<MapCard> mapCards = new List<MapCard>();
+    private const long cardSlotSeconds = 20;   // 랜덤 선택: 이 시간마다 다음 맵의 대기열로 옮겨 다닌다
+    private bool rotatingCard;                 // 대기열을 옮기는 중
+    private float rotateStartedAt, nextRotateCheckAt;
+    private string searchInDate;               // 지금 매칭 중인 카드
 
     [Header("Scene Loading (모두 로딩이 끝나면 같이 입장)")]
     [Tooltip("(선택) 인게임 씬을 불러오는 동안 켜 둘 패널 오브젝트(처음엔 꺼 두세요). 비워 두면 검은 화면 + LOADING 글자를 자동으로 만들어 보여 줍니다.")]
@@ -164,6 +172,12 @@ public partial class BACKEND_MATCH : MonoBehaviour
             PartyUpdate();   // 로비 매칭 서버 접속 유지 + 경기 후 파티 다시 모으기
         }
 
+        if (isPrimaryInstance)
+        {
+            UpdateCardRotation();
+            UpdatePartyMemberPlayButton();
+        }
+
         if (isPrimaryInstance && pollMatchEvents)
         {
             try
@@ -228,6 +242,78 @@ public partial class BACKEND_MATCH : MonoBehaviour
         UpdatePlayButtonInteractable();
     }
 
+    #region Map queues
+
+    private string SceneOfCard(string inDate)
+    {
+        var card = mapCards.Find(c => c.cardInDate == inDate);
+        return card != null ? card.sceneName : null;
+    }
+
+    private static long CardSlot() { return DateTimeOffset.UtcNow.ToUnixTimeSeconds() / cardSlotSeconds; }
+
+    /// <summary>
+    /// 지금 신청할 매치 카드. 맵을 골랐으면 그 맵의 카드, 랜덤이면 시간에 따라 후보를 돌아가며 고른다.
+    /// 모두 같은 시계를 쓰므로 랜덤인 사람들은 같은 시간에 같은 대기열에 모인다.
+    /// </summary>
+    private string ChooseCardInDate(TacticalMatchMode mode, out string problem)
+    {
+        problem = null;
+        if (mode == TacticalMatchMode.RANK) return rankMatchCardInDate;   // 랭크는 모드·맵 랜덤
+        List<string> all = GetSceneList(mode);
+        var cards = mapCards.FindAll(c => all.Contains(c.sceneName));
+        if (cards.Count == 0) return GetConfiguredInDate(mode);
+
+        List<string> open = GameChartData.OpenMaps(all);
+        var popup = FindFirstObjectByType<ModeSelectPopup>(FindObjectsInactive.Include);
+        List<string> picked = popup != null ? popup.GetCandidateScenes().FindAll(all.Contains) : all;
+        if (picked.Count == 0) picked = all;
+        var candidates = cards.FindAll(c => picked.Contains(c.sceneName) && open.Contains(c.sceneName));
+        if (candidates.Count == 0)
+        {
+            problem = "선택한 맵은 지금 점검 중이에요. 다른 맵을 골라 주세요.";
+            return null;
+        }
+
+        long slot = CardSlot();
+        MapCard shared = cards[(int)(slot % cards.Count)];
+        if (candidates.Contains(shared)) return shared.cardInDate;
+        return candidates[(int)(slot % candidates.Count)].cardInDate;
+    }
+
+    // 혼자 매칭 중이고 랜덤(후보가 여러 개)이면, 시간이 바뀔 때 다음 맵의 대기열로 옮긴다. 파티는 옮기지 않는다.
+    private void UpdateCardRotation()
+    {
+        if (rotatingCard && Time.unscaledTime - rotateStartedAt > 8f) rotatingCard = false;
+        if (Time.unscaledTime < nextRotateCheckAt) return;
+        nextRotateCheckAt = Time.unscaledTime + 1f;
+        if (rotatingCard || !isMatchSearchActive || !matchRequestSent || cancellationRequested || enteringGame) return;
+        if (partyMemberMatching || IsInParty || selectedMatchCard == null) return;
+        string problem;
+        string next = ChooseCardInDate(selectedMode, out problem);
+        if (string.IsNullOrEmpty(next) || next == selectedMatchCard.inDate || FindCachedMatchCard(next) == null) return;
+        rotatingCard = true;
+        rotateStartedAt = Time.unscaledTime;
+        searchInDate = next;
+        Backend.Match.CancelMatchMaking();   // 취소가 확인되면 다음 카드로 다시 신청한다
+    }
+
+    // 파티원: 플레이 버튼을 살짝 어둡게 하고 누를 수 없게 한다.
+    private bool playButtonDimmed;
+    private void UpdatePartyMemberPlayButton()
+    {
+        if (playButton == null) return;
+        bool member = IsPartyMember;
+        if (member == playButtonDimmed && (!member || !playButton.interactable)) return;
+        playButtonDimmed = member;
+        var group = playButton.GetComponent<CanvasGroup>();
+        if (group == null) group = playButton.gameObject.AddComponent<CanvasGroup>();
+        group.alpha = member ? 0.55f : 1f;
+        UpdatePlayButtonInteractable();
+    }
+
+    #endregion
+
     #region Match setup and UI
 
     private void SetupPlayButton()
@@ -250,7 +336,7 @@ public partial class BACKEND_MATCH : MonoBehaviour
 
         // 로그인 확인은 기존 로그인 스크립트에서 처리한다.
         // 매칭 중에는 취소할 수 있어야 하므로 매칭 상태를 조건에 넣지 않는다.
-        playButton.interactable = !enteringGame && !partyMemberMatching;   // 파티원은 방장이 시작한 매칭을 취소할 수 없다
+        playButton.interactable = !enteringGame && !partyMemberMatching && !IsPartyMember;   // 파티원은 매칭을 시작·취소할 수 없다
 
         Debug.Log(
             "[BACKEND_MATCH] Play Button interactable = "
@@ -357,6 +443,7 @@ public partial class BACKEND_MATCH : MonoBehaviour
     {
         Debug.Log("[BACKEND_MATCH] Main play button clicked.");
         if (PartyHandlesPlayButton()) return;   // 파티원: 매칭은 파티장만 시작할 수 있다
+        if (checkingEntry) return;              // 서버에서 입장 확인 중
 
         // 로비에서는 파티 초대를 받으려고 매칭 서버 접속을 계속 유지한다.
         // 그래서 "접속 중"이 아니라 "매칭을 찾는 중"일 때만 버튼을 취소로 처리한다.
@@ -382,6 +469,72 @@ public partial class BACKEND_MATCH : MonoBehaviour
             return;
         }
 
+        string entryProblem = MatchEntryRule.Check(selectedMode.ToString());
+        if (entryProblem != null)
+        {
+            SetMatchStatus("입장할 수 없어요", "-", entryProblem);
+            SetMatchPanelVisible(true);
+            PartyNotice(entryProblem);
+            return;
+        }
+
+        StartCoroutine(CheckEntryThenSearch());
+    }
+
+    private bool checkingEntry;
+
+    // 서버 확인(나 → 파티원)을 통과해야 매칭을 시작한다.
+    private IEnumerator CheckEntryThenSearch()
+    {
+        checkingEntry = true;
+        string mode = selectedMode.ToString();
+        SetMatchStatus("입장 확인 중", "-", "잠시만 기다려 주세요.");
+        SetMatchPanelVisible(true);
+
+        // 점검 / 버전 확인 (점검 중이면 알림 팝업이 뜨고 매칭하지 않는다)
+        ServerStatusGuard guard = ServerStatusGuard.Instance;
+        if (guard != null)
+        {
+            bool answered = false, canEnter = true;
+            guard.CheckBeforeEnter(ok => { canEnter = ok; answered = true; });
+            while (!answered && !guard.IsBlocking) yield return null;
+            if (guard.IsBlocking || !canEnter)
+            {
+                checkingEntry = false;
+                SetMatchPanelVisible(false);
+                yield break;
+            }
+        }
+
+        bool done = false;
+        string problem = null;
+        MatchEntryRule.CheckServer(mode, result => { problem = result; done = true; });
+        float limit = Time.realtimeSinceStartup + 15f;
+        while (!done && Time.realtimeSinceStartup < limit) yield return null;
+        if (!done) problem = "입장 확인에 실패했어요. 잠시 후 다시 눌러 주세요.";
+
+        if (problem == null && IsInParty && !IsPartyMember)
+        {
+            PartyAskEntry(mode);
+            limit = Time.realtimeSinceStartup + 15f;
+            while (!PartyAllEntryReplied() && Time.realtimeSinceStartup < limit) yield return null;
+            string member = PartyFirstEntryBlocked();
+            if (member != null) problem = member + "님이 지금은 입장할 수 없어요.";
+        }
+
+        checkingEntry = false;
+        // 확인하는 사이에 파티원이 되었거나 매칭이 시작됐으면 그만둔다
+        if (IsPartyMember || isMatchSearchActive || enteringGame) yield break;
+
+        if (problem != null)
+        {
+            SetMatchStatus("입장할 수 없어요", "-", problem);
+            SetMatchPanelVisible(true);
+            PartyNotice(problem);
+            yield break;
+        }
+
+        selectedMode = (TacticalMatchMode)System.Enum.Parse(typeof(TacticalMatchMode), mode);
         BeginMatchSearch();
     }
 
@@ -420,7 +573,20 @@ public partial class BACKEND_MATCH : MonoBehaviour
 
     private void BeginMatchSearch()
     {
-        string configuredInDate = GetConfiguredInDate(selectedMode);
+        rotatingCard = false;
+        string cardProblem;
+        string configuredInDate = ChooseCardInDate(selectedMode, out cardProblem);
+        if (cardProblem != null)
+        {
+            isMatchSearchActive = false;
+            rematchInProgress = false;
+            SetPlayButtonLabel(PartyIdlePlayLabel);
+            SetMatchStatus(GetModeDisplayName(selectedMode) + " 매칭", "-", cardProblem);
+            SetMatchPanelVisible(true);
+            UpdatePlayButtonInteractable();
+            return;
+        }
+        searchInDate = configuredInDate;
         if (string.IsNullOrWhiteSpace(configuredInDate))
         {
             Debug.LogError("[BACKEND_MATCH] The selected mode has no inDate configured in the Inspector: " + selectedMode);
@@ -439,6 +605,7 @@ public partial class BACKEND_MATCH : MonoBehaviour
         currentOperationId++;
         int thisOperation = currentOperationId;
         isMatchSearchActive = true;
+        GameChartData.Load();   // 긴급 잠금 차트 최신화
         cancellationRequested = false;
         enteringGame = false;
         gameStartHandled = false;
@@ -865,6 +1032,15 @@ public partial class BACKEND_MATCH : MonoBehaviour
         {
             Debug.Log("[BACKEND_MATCH] Matchmaking cancellation confirmed by server.");
             matchRequestSent = false;
+            if (rotatingCard && !cancellationRequested && !partyMemberMatching)
+            {
+                rotatingCard = false;
+                MatchCardInfo next = FindCachedMatchCard(searchInDate);
+                if (next != null) selectedMatchCard = next;
+                RequestMatchNow();
+                return;
+            }
+            rotatingCard = false;
             if (partyMemberMatching)
             {
                 EndMemberMatching("파티장이 매칭을 취소했어요.");
@@ -883,11 +1059,13 @@ public partial class BACKEND_MATCH : MonoBehaviour
 
         // 파티원: 파티장이 시작한 매칭이 성사됐다. (매칭 시작 알림을 놓쳤어도 여기서 따라간다)
         if (IsPartyMember) BeginMemberMatching(args.MatchCardIndate, null);   // 이미 따라가는 중이면 성사된 카드로 모드만 확정
+        rotatingCard = false;
         PartyRememberForAfterGame();   // 경기가 끝나고 로비에 돌아오면 파티를 다시 모은다
 
         // Match success wins a race against a cancellation request: the server has already matched us.
         cancellationRequested = false;
         isMatchSearchActive = true;
+        GameChartData.Load();   // 긴급 잠금 차트 최신화
         matchRequestSent = false;
         enteringGame = true;
         matchedCardInDate = string.IsNullOrEmpty(args.MatchCardIndate) ? (selectedMatchCard != null ? selectedMatchCard.inDate : string.Empty) : args.MatchCardIndate;
@@ -1044,7 +1222,7 @@ public partial class BACKEND_MATCH : MonoBehaviour
         }
         gameStartHandled = true;
 
-        List<string> sceneNames = GetSceneList(selectedMode);
+        List<string> sceneNames = GameChartData.OpenMaps(GetSceneList(selectedMode));   // 긴급 잠금 맵 제외
         if (sceneNames == null || sceneNames.Count == 0)
         {
             FailMatchFlow("게임 시작 이벤트를 받았지만 맵 목록이 비어 있습니다.", "모드=" + selectedMode);
@@ -1054,9 +1232,12 @@ public partial class BACKEND_MATCH : MonoBehaviour
         string roomToken = matchedRoomInfo != null ? matchedRoomInfo.m_inGameRoomToken : string.Empty;
         int sceneIndex = GetStableSceneIndex(roomToken + "|" + matchedCardInDate + "|" + selectedMode, sceneNames.Count);
         string chosenScene = sceneNames[sceneIndex];
-        if (!Application.CanStreamedLevelBeLoaded(chosenScene))
+        string cardScene = SceneOfCard(matchedCardInDate);   // 맵별 대기열에서 성사됐으면 그 카드의 맵
+        if (!string.IsNullOrEmpty(cardScene)) { chosenScene = cardScene; sceneNames = new List<string> { cardScene }; }
+        foreach (string name in sceneNames)
         {
-            FailMatchFlow("선택한 맵 씬을 불러올 수 없습니다.", chosenScene + " 씬을 Build Settings / Build Profiles에 추가해 주세요.");
+            if (Application.CanStreamedLevelBeLoaded(name)) continue;
+            FailMatchFlow("선택한 맵 씬을 불러올 수 없습니다.", name + " 씬을 Build Settings / Build Profiles에 추가해 주세요.");
             return;
         }
 
@@ -1064,8 +1245,7 @@ public partial class BACKEND_MATCH : MonoBehaviour
         enteringGame = true;
         SetPlayButtonLabel("게임 입장 중...");
         AdvanceStage(MatchStage.Entering);   // 4단계: 전장에 들어가는 중
-        Debug.Log("[BACKEND_MATCH] Loading shared deterministic map. RoomToken=" + roomToken +
-                  ", inDate=" + matchedCardInDate + ", mode=" + selectedMode + ", index=" + sceneIndex + ", scene=" + chosenScene);
+        Debug.Log("[BACKEND_MATCH] Game start. RoomToken=" + roomToken + ", inDate=" + matchedCardInDate + ", mode=" + selectedMode);
         // 참가자 명단(세션ID/닉네임) 수집 + 레드/블루 팀 배정을 마친 뒤 씬을 이동한다. (씬이 바뀌어도 InGameNet은 유지)
         // 매치 카드 방식(Point = 랭크전 / MMR = 일반)도 함께 넘긴다. 캐릭터 선택에서 팀원 중복 선택 금지 여부를 정할 때 쓴다.
         MatchType matchedCardType = selectedMatchCard != null ? selectedMatchCard.matchType : MatchType.MMR;
@@ -1075,6 +1255,7 @@ public partial class BACKEND_MATCH : MonoBehaviour
         // 씬을 미리 불러 두고, 모든 참가자가 불러오기를 끝냈을 때 같이 이동한다. (먼저 들어가서 기다리는 유저가 생기지 않게)
         enterRoutine = StartCoroutine(Co_EnterBattlefield(chosenScene));
     }
+
 
     private IEnumerator Co_EnterBattlefield(string sceneName)
     {
@@ -1156,6 +1337,7 @@ public partial class BACKEND_MATCH : MonoBehaviour
 
         // 매칭은 계속 진행 중인 상태로 둔다. (이 사이에 버튼을 누르면 취소된다)
         isMatchSearchActive = true;
+        GameChartData.Load();   // 긴급 잠금 차트 최신화
         currentOperationId++;
         int restartOperation = currentOperationId;
 
@@ -1296,6 +1478,12 @@ public partial class BACKEND_MATCH : MonoBehaviour
         currentOperationId++;
         StopStages();
         SetMatchStatus(GetModeDisplayName(selectedMode) + " 매칭 취소", "-", "매칭 취소 요청을 처리하고 있습니다.");
+
+        if (rotatingCard)
+        {
+            rotatingCard = false;   // 이미 취소 요청을 보냈으므로 응답만 기다린다
+            return;
+        }
 
         if (matchRequestSent)
         {
@@ -1505,6 +1693,7 @@ public partial class BACKEND_MATCH : MonoBehaviour
         if (sceneComponent.classicMapSceneNames != null && sceneComponent.classicMapSceneNames.Count > 0) classicMapSceneNames = new List<string>(sceneComponent.classicMapSceneNames);
         if (sceneComponent.arcadeMapSceneNames != null && sceneComponent.arcadeMapSceneNames.Count > 0) arcadeMapSceneNames = new List<string>(sceneComponent.arcadeMapSceneNames);
         if (sceneComponent.rankMapSceneNames != null && sceneComponent.rankMapSceneNames.Count > 0) rankMapSceneNames = new List<string>(sceneComponent.rankMapSceneNames);
+        if (sceneComponent.mapCards != null && sceneComponent.mapCards.Count > 0) mapCards = new List<MapCard>(sceneComponent.mapCards);
 
         if (sceneComponent.playButton != null) playButtonListenerAdded = false;
         SetupPlayButton();

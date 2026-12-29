@@ -32,6 +32,9 @@ public class LobbyProfileUI : MonoBehaviour
     [SerializeField] private Sprite defaultIcon;
     [SerializeField] private Sprite defaultFrame;
 
+    [Header("장착한 아이콘을 찾을 캐릭터 목록")]
+    [SerializeField] private CharacterCatalog heroCatalog;
+
     [Header("레벨업 필요 경험치 (콘텐츠 기획서 기준)")]
     [SerializeField] private int baseRequiredExp = 100;      // 1레벨 → 2레벨에 필요한 경험치
     [SerializeField] private float growthLv1To10 = 0.05f;    // 1~10레벨 구간 : 레벨마다 +5%
@@ -50,8 +53,23 @@ public class LobbyProfileUI : MonoBehaviour
     private void Awake()
     {
         if (profileButton != null) profileButton.onClick.AddListener(OnClickProfile);
+        if (defaultIcon == null && profileIconImage != null) defaultIcon = profileIconImage.sprite;
         SetProfileSprites(IconSprite, FrameSprite);
         RefreshExpUI();
+        ShopServer.Changed += ApplyEquippedIcon;
+        ApplyEquippedIcon();
+    }
+
+    private void OnDestroy()
+    {
+        ShopServer.Changed -= ApplyEquippedIcon;
+    }
+
+    // 커스터마이즈에서 장착한 아이콘을 보여 준다
+    private void ApplyEquippedIcon()
+    {
+        Sprite icon = heroCatalog != null ? heroCatalog.GetIcon(ShopServer.ProfileIcon) : null;
+        SetProfileSprites(icon != null ? icon : defaultIcon, null);
     }
 
     // UserInfoManager 가 LevelText 에 숫자를 써 넣으면 그 숫자를 읽어서 경험치 막대를 다시 그린다

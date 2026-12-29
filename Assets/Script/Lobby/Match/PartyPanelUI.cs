@@ -142,54 +142,21 @@ public class PartyPanelUI : MonoBehaviour
         }
     }
 
-    // 닉네임 → 유저 inDate → UserInfo 테이블의 level (친구 목록과 같은 방법)
+    // 다른 유저의 레벨은 서버 펑션(Shop 의 profile)에서 읽는다
     private void RequestLevel(string nickname)
     {
         if (string.IsNullOrEmpty(nickname) || levelLoading.Contains(nickname)) return;
         levelLoading.Add(nickname);
-        GameSettingsRuntime.Ensure();
 
-        Backend.Social.GetUserInfoByNickName(nickname, userCallback => GameSettingsRuntime.RunOnMainThread(() =>
+        var param = new Param();
+        param.Add("nickname", nickname);
+        ShopServer.Call("profile", param, json =>
         {
-            string inDate = null;
-            try
-            {
-                if (userCallback != null && userCallback.IsSuccess())
-                {
-                    JsonData row = userCallback.GetReturnValuetoJSON()["row"];
-                    if (row != null && row.ContainsKey("inDate")) inDate = row["inDate"].ToString();
-                }
-            }
-            catch (System.Exception) { inDate = null; }
-
-            if (string.IsNullOrEmpty(inDate))
-            {
-                levelLoading.Remove(nickname);
-                return;
-            }
-
-            Where where = new Where();
-            where.Equal("owner_inDate", inDate);
-            Backend.GameData.Get("UserInfo", where, 1, dataCallback => GameSettingsRuntime.RunOnMainThread(() =>
-            {
-                levelLoading.Remove(nickname);
-                try
-                {
-                    if (dataCallback == null || !dataCallback.IsSuccess()) return;
-                    JsonData rows = dataCallback.FlattenRows();
-                    if (rows == null || rows.Count == 0 || !rows[0].ContainsKey("level")) return;
-                    int level;
-                    if (int.TryParse(rows[0]["level"].ToString(), out level))
-                    {
-                        levelCache[nickname] = level;
-                        if (this != null && isActiveAndEnabled) Refresh();
-                    }
-                }
-                catch (System.Exception exception)
-                {
-                    Debug.LogWarning("[PartyPanelUI] 레벨을 읽지 못했어요: " + exception.Message);
-                }
-            }));
-        }));
+            levelLoading.Remove(nickname);
+            int level;
+            if (!int.TryParse(json["level"].ToString(), out level)) return;
+            levelCache[nickname] = level;
+            if (this != null && isActiveAndEnabled) Refresh();
+        }, error => levelLoading.Remove(nickname));
     }
 }

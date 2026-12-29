@@ -18,6 +18,8 @@ public class TeamHealZoneSkill : SkillBase
 
     private const byte PhaseSpawn = 1;      // [위치 vec2][크기 vec2][지속 float][간격 float][회복량 int]
 
+    public override void ApplyChartDuration(float seconds) { zoneDuration = seconds; }
+
     protected override IEnumerator Run()
     {
         if (healZonePrefab == null || spawnPoint == null)

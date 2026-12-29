@@ -12333,10 +12333,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BombMode
   totalRounds: 5
   firstInstallerTeam: 1
-  roundSeconds: 300
-  bombCountdownSeconds: 60
-  plantSeconds: 6
-  defuseSeconds: 6
+  roundSeconds: 120
+  bombCountdownSeconds: 30
+  plantSeconds: 7
+  defuseSeconds: 5
   betweenRoundsSeconds: 2
   respawnAtRoundStart: 1
   hostRangeTolerance: 1.4

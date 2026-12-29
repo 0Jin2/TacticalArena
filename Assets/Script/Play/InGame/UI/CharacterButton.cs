@@ -27,6 +27,7 @@ public enum CharacterBlockReason
     TeammateUsing = 2,  // 랭크전: 같은 팀원이 이미 사용 중
     ReadyLocked = 3,    // 준비 완료 상태라 변경 불가
     TimeOver = 4,       // 선택 시간이 끝남 (마지막 1초 / 시작 카운트다운)
+    EmergencyLocked = 5,// 긴급 잠금 (뒤끝 EmergencyLock 차트)
 }
 
 public class CharacterButton : MonoBehaviour
@@ -56,7 +57,14 @@ public class CharacterButton : MonoBehaviour
     /// <summary>이 캐릭터를 쓸 수 없는가 (보유하지 않음). 튜토리얼에서는 항상 false</summary>
     public bool IsLocked { get; private set; }
     /// <summary>지금 고를 수 없는 이유. 보유하지 않음이 가장 우선</summary>
-    public CharacterBlockReason BlockReason { get { return IsLocked ? CharacterBlockReason.NotOwned : externalReason; } }
+    public CharacterBlockReason BlockReason
+    {
+        get
+        {
+            if (GameChartData.IsHeroLocked(CharacterId)) return CharacterBlockReason.EmergencyLocked;   // 긴급 잠금이 가장 우선
+            return IsLocked ? CharacterBlockReason.NotOwned : externalReason;
+        }
+    }
     /// <summary>지금 고를 수 있는가</summary>
     public bool CanSelect { get { return BlockReason == CharacterBlockReason.None; } }
 
@@ -100,8 +108,7 @@ public class CharacterButton : MonoBehaviour
     public void SetBlock(CharacterBlockReason reason)
     {
         if (reason == CharacterBlockReason.NotOwned) reason = CharacterBlockReason.None;   // 보유 여부는 버튼이 직접 판단
-        if (externalReason == reason) return;
-        externalReason = reason;
+        externalReason = reason;   // 긴급 잠금 차트가 늦게 도착할 수 있어 매번 다시 칠한다
         ApplyButtonVisual();
     }
 
@@ -154,7 +161,7 @@ public class CharacterButton : MonoBehaviour
         var reason = BlockReason;
         if (reason != CharacterBlockReason.None)
         {
-            owner.ShowBlockedNotice(reason);       // 선택은 하지 않고 이유만 알려 준다
+            owner.ShowBlockedNotice(reason, characterDef.characterId);       // 선택은 하지 않고 이유만 알려 준다
             return;
         }
         owner.Select(characterDef.characterId);

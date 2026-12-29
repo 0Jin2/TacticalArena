@@ -205,6 +205,11 @@ public class PlayerCombat : MonoBehaviour
         {
             Vector2 dir = Quaternion.Euler(0f, 0f, angles[i]) * Vector3.right * facing;
             var bullet = Instantiate(projectilePrefab, origin, Quaternion.FromToRotation(Vector3.right, (Vector3)dir));
+            // 차트의 피해량 적용 (FALL 모드는 넉백 전용 총알이라 그대로 둔다)
+            int chartDamage = GameChartData.WeaponDamage(entity.CharacterId);
+            var flow = MatchFlow.Instance;
+            bool fall = flow != null && flow.Config != null && flow.Config.modeType == GameModeType.FALL;
+            if (chartDamage > 0 && !fall) bullet.damage = chartDamage;
             bullet.Launch(entity.SessionId, dir);
         }
     }

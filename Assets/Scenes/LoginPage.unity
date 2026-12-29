@@ -1435,7 +1435,7 @@ MonoBehaviour:
   popupRoot: {fileID: 877618298}
   messageText: {fileID: 1446242488}
   confirmButton: {fileID: 1571506782}
-  checkOnStart: 0
+  checkOnStart: 1
   recheckIntervalMinutes: 0
   checkOnResume: 0
   listenRealtime: 0
@@ -3303,7 +3303,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 0, y: 0}
-  m_AnchoredPosition: {x: 6.48645, y: 6.486511}
+  m_AnchoredPosition: {x: 6.486328, y: 6.48645}
   m_SizeDelta: {x: 369.73, y: 58.3784}
   m_Pivot: {x: 0, y: 0}
 --- !u!114 &1248751889
@@ -5107,7 +5107,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 0}
   m_AnchorMax: {x: 1, y: 0}
-  m_AnchoredPosition: {x: -6.48645, y: 6.486511}
+  m_AnchoredPosition: {x: -6.486328, y: 6.48645}
   m_SizeDelta: {x: 518.919, y: 58.3784}
   m_Pivot: {x: 1, y: 0}
 --- !u!114 &2135125664

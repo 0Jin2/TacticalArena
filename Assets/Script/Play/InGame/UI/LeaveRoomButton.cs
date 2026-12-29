@@ -67,6 +67,6 @@ public class LeaveRoomButton : MonoBehaviour
             scene = flow != null && flow.Config != null && !string.IsNullOrEmpty(flow.Config.lobbySceneName)
                 ? flow.Config.lobbySceneName : "LobbyPage";
         }
-        SceneManager.LoadScene(scene);
+        LobbyReturn.Go(scene);
     }
 }

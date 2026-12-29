@@ -14,18 +14,18 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ModeConfig
   modeType: 3
   displayName: "\uD3F4"
-  teamSize: 4
+  teamSize: 3
   sceneLoadTimeout: 15
   introSeconds: 4
   characterSelectSeconds: 10
   countdownSeconds: 5
   zoomWaitTimeout: 10
-  matchSeconds: 600
+  matchSeconds: 420
   resultSeconds: 6
   defaultCharacterId: 
-  respawnSeconds: 5
-  invincibleSeconds: 2
-  scoreLimit: 30
+  respawnSeconds: 2
+  invincibleSeconds: 1
+  scoreLimit: 0
   skillsEnabled: 0
   respawnEnabled: 1
   jumpBufferEnabled: 1

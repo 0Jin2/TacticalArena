@@ -286,10 +286,12 @@ public class ShopPopupV2 : MonoBehaviour
         int gold = UserInfoManager.Instance != null ? UserInfoManager.Instance.GetGold() : 0;
         int jem = UserInfoManager.Instance != null ? UserInfoManager.Instance.GetJem() : 0;
 
-        if (goldPriceText != null) { goldPriceText.text = data.goldPrice.ToString(); goldPriceText.color = gold >= data.goldPrice ? goldPriceColor : priceLackColor; }
-        if (jemPriceText != null) { jemPriceText.text = data.gemPrice.ToString(); jemPriceText.color = jem >= data.gemPrice ? jemPriceColor : priceLackColor; }
-        if (goldBuyButton != null) goldBuyButton.gameObject.SetActive(data.goldPrice > 0);
-        if (jemBuyButton != null) jemBuyButton.gameObject.SetActive(data.gemPrice > 0);
+        int goldPrice = GoldPrice(data);
+        int gemPrice = GemPrice(data);
+        if (goldPriceText != null) { goldPriceText.text = goldPrice.ToString(); goldPriceText.color = gold >= goldPrice ? goldPriceColor : priceLackColor; }
+        if (jemPriceText != null) { jemPriceText.text = gemPrice.ToString(); jemPriceText.color = jem >= gemPrice ? jemPriceColor : priceLackColor; }
+        if (goldBuyButton != null) goldBuyButton.gameObject.SetActive(goldPrice > 0);
+        if (jemBuyButton != null) jemBuyButton.gameObject.SetActive(gemPrice > 0);
     }
 
     private void OnCurrencyChanged(int gold, int jem)
@@ -327,7 +329,7 @@ public class ShopPopupV2 : MonoBehaviour
         }
 
         string currency = payWithGold ? "골드" : "젬";
-        int price = payWithGold ? data.goldPrice : data.gemPrice;
+        int price = payWithGold ? GoldPrice(data) : GemPrice(data);
         int have = payWithGold ? UserInfoManager.Instance.GetGold() : UserInfoManager.Instance.GetJem();
 
         if (have < price)
@@ -346,22 +348,32 @@ public class ShopPopupV2 : MonoBehaviour
         isBuying = true;
         ShowNotice("구매 처리 중...", false);
 
-        int goldCost = payWithGold ? data.goldPrice : 0;
-        int jemCost = payWithGold ? 0 : data.gemPrice;
         int thisPurchase = ++purchaseCount;
         StartCoroutine(PurchaseTimeout(thisPurchase));
 
-        UserInfoManager.Instance.ConsumeCurrency(goldCost, jemCost, () =>
+        var param = new BackEnd.Param();
+        param.Add("heroKey", data.characterDataKey);
+        param.Add("currency", payWithGold ? "gold" : "jem");
+        ShopServer.Call("buyHero", param, json =>
         {
             isBuying = false;
             purchaseCount++;   // 이전 시간 초과 검사를 무효로 만듦
-            UserCharacterDataManager.Instance.UnlockCharacter(data.characterDataKey);
             SyncOldShopLockIcons(data.characterDataKey);
             RefreshSlotStates();
             RefreshBuyState();
             ShowNotice($"{data.characterName} 구매 완료!");
+        }, error =>
+        {
+            isBuying = false;
+            purchaseCount++;
+            ShopServer.Refresh(ok => { RefreshSlotStates(); RefreshBuyState(); });
+            ShowNotice("구매에 실패했어요.\n잠시 후 다시 시도해 주세요.");
         });
     }
+
+    // 가격의 원본은 콘솔 Character 차트 (못 읽었으면 에셋 값)
+    private static int GoldPrice(CharacterDisplayData data) { return ShopServer.Price(data.characterDataKey, true, data.goldPrice); }
+    private static int GemPrice(CharacterDisplayData data) { return ShopServer.Price(data.characterDataKey, false, data.gemPrice); }
 
     // 서버 응답이 오지 않으면 일정 시간 뒤 실패 안내
     private IEnumerator PurchaseTimeout(int purchaseId)

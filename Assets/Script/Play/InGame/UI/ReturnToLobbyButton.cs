@@ -28,6 +28,6 @@ public class ReturnToLobbyButton : MonoBehaviour
         var net = InGameNet.Instance;
         if (net != null && net.Connection != null) net.Connection.NotifyMatchEnded();
 
-        SceneManager.LoadScene(lobbySceneName);
+        LobbyReturn.Go(lobbySceneName);
     }
 }

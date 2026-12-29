@@ -55,7 +55,6 @@ public class UserProfilePopup : MonoBehaviour
     [SerializeField] private Sprite unrankedIcon;
 
     [Header("설정")]
-    [SerializeField] private string userInfoTable = "UserInfo";   // 레벨을 읽을 뒤끝 테이블
     [SerializeField] private Color normalStatusColor = new Color(0.25f, 0.3f, 0.42f, 1f);
     [SerializeField] private Color errorStatusColor = new Color(0.85f, 0.25f, 0.25f, 1f);
 
@@ -179,31 +178,19 @@ public class UserProfilePopup : MonoBehaviour
             }
 
             if (string.IsNullOrEmpty(targetInDate)) return;
-            LoadLevel(serial, targetInDate);
+            LoadLevel(serial, target);
         }));
     }
 
-    private void LoadLevel(int serial, string inDate)
+    private void LoadLevel(int serial, string nickname)
     {
-        Where where = new Where();
-        where.Equal("owner_inDate", inDate);
-        Backend.GameData.Get(userInfoTable, where, 1, bro => GameSettingsRuntime.RunOnMainThread(() =>
+        var param = new Param();
+        param.Add("nickname", nickname);
+        ShopServer.Call("profile", param, json =>
         {
             if (this == null || serial != openSerial) return;
-            try
-            {
-                if (bro == null || !bro.IsSuccess()) return;
-                JsonData rows = bro.FlattenRows();
-                if (rows == null || rows.Count == 0 || !rows[0].ContainsKey("level")) return;
-                int level;
-                if (int.TryParse(rows[0]["level"].ToString(), out level) && levelText != null)
-                    levelText.text = "Lv. " + level;
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("[UserProfilePopup] 레벨을 읽지 못했어요: " + e.Message);
-            }
-        }));
+            if (levelText != null) levelText.text = "Lv. " + json["level"];
+        });
     }
 
     // 아직 전적 저장 기능이 없어서 빈 값으로 보여 준다
