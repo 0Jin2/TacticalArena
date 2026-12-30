@@ -181,4 +181,5 @@ public static class NetStateIds
     public const ushort MatchState = 3;   // 팀 점수, 킬/데스
     public const ushort Players = 4;      // 플레이어 위치/HP/무적/스킬 쿨타임
     public const ushort Mode = 5;         // 모드 전용 상태 (폭탄 라운드, 깃발 위치 등)
+    public const ushort MapObjects = 6;   // 파괴벽·폭발물 상태 (MapObjectGroup)
 }

@@ -179,6 +179,14 @@ public class ShopPopupV2 : MonoBehaviour
     private void BuildSlots()
     {
         if (slotTemplate != null) slotTemplate.SetActive(false);
+        // 역할군별 캐릭터 버튼은 왼쪽 위부터 순서대로 놓는다
+        var grid = slotContent != null ? slotContent.GetComponent<GridLayoutGroup>() : null;
+        if (grid != null)
+        {
+            grid.startCorner = GridLayoutGroup.Corner.UpperLeft;
+            grid.startAxis = GridLayoutGroup.Axis.Horizontal;
+            grid.childAlignment = TextAnchor.UpperLeft;
+        }
         LobbyUIUtil.ClearSpawned(slotContent, slotTemplate);
         spawnedSlots.Clear();
 
@@ -214,6 +222,13 @@ public class ShopPopupV2 : MonoBehaviour
             LobbyUIUtil.SetActive(t, "LockOverlay", !owned);
             LobbyUIUtil.SetActive(t, "OwnedBadge", owned);
             LobbyUIUtil.SetActive(t, "SelectedFrame", pair.Key == selected);
+            // 이미 선택된 캐릭터는 다시 눌리지 않는다 (색은 그대로)
+            Button button = pair.Value.GetComponent<Button>();
+            if (button != null)
+            {
+                button.transition = Selectable.Transition.None;
+                button.interactable = pair.Key != selected;
+            }
         }
     }
 
@@ -264,6 +279,8 @@ public class ShopPopupV2 : MonoBehaviour
             var preview = Instantiate(selected.characterInfo.uiPrefab, uiPrefabRoot);
             preview.transform.localPosition = Vector3.zero;
             preview.transform.localRotation = Quaternion.identity;
+            BringToFront(preview);
+            FitIntoPreviewArea(preview);
             spawned = true;
         }
 
@@ -272,6 +289,56 @@ public class ShopPopupV2 : MonoBehaviour
             portraitFallback.sprite = selected != null ? selected.portrait : null;
             portraitFallback.enabled = !spawned && portraitFallback.sprite != null;
         }
+    }
+
+    // 캐릭터 그림(SpriteRenderer)이 팝업 배경 뒤로 숨지 않게, 팝업 캔버스보다 한 칸 앞에 그린다
+    private void BringToFront(GameObject preview)
+    {
+        Canvas canvas = uiPrefabRoot.GetComponentInParent<Canvas>(true);
+        if (canvas == null) return;
+        var group = preview.GetComponent<UnityEngine.Rendering.SortingGroup>();
+        if (group == null) group = preview.AddComponent<UnityEngine.Rendering.SortingGroup>();
+        group.sortingLayerID = canvas.sortingLayerID;
+        group.sortingOrder = canvas.sortingOrder + 1;
+    }
+
+    // 캐릭터 그림을 미리보기 칸 크기에 맞춰 줄이고 가운데에 놓는다
+    private void FitIntoPreviewArea(GameObject preview)
+    {
+        var area = uiPrefabRoot.parent as RectTransform;
+        if (area == null) return;
+        Bounds body;
+        if (!TryGetBodyBounds(preview, out body)) return;
+
+        var corners = new Vector3[4];
+        area.GetWorldCorners(corners);
+        float width = Mathf.Abs(corners[2].x - corners[0].x);
+        float height = Mathf.Abs(corners[2].y - corners[0].y);
+        if (width <= 0f || height <= 0f || body.size.x <= 0f || body.size.y <= 0f) return;
+
+        float ratio = Mathf.Min(width / body.size.x, height / body.size.y) * 0.85f;
+        preview.transform.localScale = Vector3.Scale(preview.transform.localScale, new Vector3(ratio, ratio, 1f));
+
+        if (!TryGetBodyBounds(preview, out body)) return;
+        Vector3 move = (corners[0] + corners[2]) * 0.5f - body.center;
+        move.z = 0f;
+        preview.transform.position += move;
+    }
+
+    // 그림자·이펙트를 뺀 캐릭터 그림 전체의 크기
+    private static bool TryGetBodyBounds(GameObject preview, out Bounds body)
+    {
+        body = new Bounds();
+        bool found = false;
+        foreach (SpriteRenderer r in preview.GetComponentsInChildren<SpriteRenderer>(false))
+        {
+            if (!r.enabled || r.sprite == null || r.color.a <= 0.01f) continue;
+            string n = r.name;
+            if (n.Contains("Shadow") || n.Contains("AURA") || n.Contains("SMOKE")) continue;
+            if (!found) { body = r.bounds; found = true; }
+            else body.Encapsulate(r.bounds);
+        }
+        return found;
     }
 
     private void RefreshBuyState()
