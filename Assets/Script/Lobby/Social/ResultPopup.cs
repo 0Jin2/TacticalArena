@@ -27,7 +27,20 @@ public class ResultPopup : MonoBehaviour
 
     private void OnEnable()
     {
+        if (GetComponent<UIPopupFx>() == null) StartCoroutine(Pop());
         StartCoroutine(FadeOutAndDestroy());
+    }
+
+    // 알림이 톡 튀어나오는 연출
+    private IEnumerator Pop()
+    {
+        Vector3 normal = transform.localScale;
+        for (float t = 0f; t < 0.2f; t += Time.unscaledDeltaTime)
+        {
+            transform.localScale = normal * Mathf.LerpUnclamped(0.8f, 1f, UIFx.EaseOutBack(t / 0.2f));
+            yield return null;
+        }
+        transform.localScale = normal;
     }
 
     private IEnumerator FadeOutAndDestroy()

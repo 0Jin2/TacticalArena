@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -169,24 +169,14 @@ public class GameSettingsPanel : MonoBehaviour
         ToggleRow("자동 재장전", d => d.autoReload, (d, v) => d.autoReload = v);
         ToggleRow("진동", d => d.vibration, (d, v) => d.vibration = v);
         ToggleRow("화면 흔들림", d => d.shakeEnabled, (d, v) => d.shakeEnabled = v);
-        SliderRow("흔들림 강도", d => d.shakeStrength, (d, v) => d.shakeStrength = v, d => d.shakeEnabled);
+        SliderRow("화면 흔들림 강도", d => d.shakeStrength, (d, v) => d.shakeStrength = v, d => d.shakeEnabled);
         ToggleRow("데미지 숫자 표시", d => d.showDamageNumbers, (d, v) => d.showDamageNumbers = v);
         ToggleRow("체력 숫자 표시", d => d.showHpNumbers, (d, v) => d.showHpNumbers = v);
         ToggleRow("핑 / FPS 표시", d => d.showPingFps, (d, v) => d.showPingFps = v);
 
-        Section("그래픽");
-        ChoiceRow("그래픽 품질", GameSettings.GraphicsQualityNames, d => d.graphicsQuality, (d, v) => d.graphicsQuality = v);
-
         Section("조작");
-        ToggleRow("왼손 모드", d => d.leftHanded, (d, v) => d.leftHanded = v);
         ChoiceRow("조이스틱 방식", GameSettings.JoystickTypeNames, d => d.joystickType, (d, v) => d.joystickType = v);
-        SliderRow("조이스틱 크기", d => d.joystickSize, (d, v) => d.joystickSize = v);
-        SliderRow("조이스틱 감도", d => d.joystickSensitivity, (d, v) => d.joystickSensitivity = v);
         ActionRow("버튼 배치", "편집", () => { Close(); HudLayoutEditor.Open(); });
-
-        Section("접근성");
-        ChoiceRow("색약 모드", GameSettings.ColorBlindNames, d => d.colorBlindMode, (d, v) => d.colorBlindMode = v);
-        SliderRow("UI 크기", d => d.uiScale, (d, v) => d.uiScale = v);
 
         Section("사운드");
         SliderRow("명중음 볼륨", d => d.hitSoundVolume, (d, v) => d.hitSoundVolume = v);

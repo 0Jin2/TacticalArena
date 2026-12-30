@@ -12,21 +12,6 @@ EditorBuildSettings:
     path: Assets/Scenes/LobbyPage.unity
     guid: 6ccc89aba4a642442b9827522e0cb85f
   - enabled: 1
-    path: Assets/Scenes/PlayScene/Test.unity
-    guid: 24025da678d517941a4ae970b11ab02f
-  - enabled: 1
-    path: Assets/Scenes/PlayScene/TDM.unity
-    guid: 1392ecc83c54a5742839e8352b142d57
-  - enabled: 1
-    path: Assets/Scenes/PlayScene/FALL.unity
-    guid: d7b27fd3ea752ad44b335fad6df8c349
-  - enabled: 1
-    path: Assets/Scenes/PlayScene/CTF.unity
-    guid: 6b9f9fed992beb94e9f19696dc9ca924
-  - enabled: 1
-    path: Assets/Scenes/PlayScene/BOMB.unity
-    guid: 4adee2050c7a5904a95143092412f3f1
-  - enabled: 1
     path: Assets/Scenes/PlayScene/Maps/TDM_A_Foundry.unity
     guid: 84be27e9027d4b1eb097d766ec1dd121
   - enabled: 1

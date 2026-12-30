@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // TeamView : "이 유저/팀이 나에게 어떤 관계인가"를 알려 주고, 그에 맞는 색/이름을 돌려주는 도우미
@@ -86,25 +86,6 @@ public static class TeamView
     public static Color ColorOf(TeamRelation relation)
     {
         var s = Settings;
-        switch (GameSettings.Data.colorBlindMode)
-        {
-            case 1:   // 적록 색약
-                switch (relation)
-                {
-                    case TeamRelation.Self: return s.redGreenSelfColor;
-                    case TeamRelation.Ally: return s.redGreenAllyColor;
-                    case TeamRelation.Enemy: return s.redGreenEnemyColor;
-                    default: return s.unknownColor;
-                }
-            case 2:   // 청황 색약
-                switch (relation)
-                {
-                    case TeamRelation.Self: return s.blueYellowSelfColor;
-                    case TeamRelation.Ally: return s.blueYellowAllyColor;
-                    case TeamRelation.Enemy: return s.blueYellowEnemyColor;
-                    default: return s.unknownColor;
-                }
-        }
         switch (relation)
         {
             case TeamRelation.Self: return s.selfColor;

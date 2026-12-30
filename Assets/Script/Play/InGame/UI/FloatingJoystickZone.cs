@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -6,7 +6,7 @@ using UnityEngine.UI;
 // ─────────────────────────────────────────────────────────────────────────────
 // FloatingJoystickZone : 조이스틱 방식 "유동"
 //
-//   조이스틱 쪽 화면(오른손 기준 왼쪽 45%)을 누르면 누른 자리로 조이스틱이 옮겨 와서 바로 조작되고,
+//   조이스틱 쪽 화면(왼쪽 45%)을 누르면 누른 자리로 조이스틱이 옮겨 와서 바로 조작되고,
 //   손을 떼면 원래 자리로 돌아간다. 방식이 "고정"이면 터치를 막지 않고 그대로 통과시킨다.
 //   GameHud 가 조이스틱 옆에 자동으로 만든다.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -75,9 +75,8 @@ public class FloatingJoystickZone : MonoBehaviour, IPointerDownHandler, IDragHan
     {
         if (rect == null) return;
 
-        bool left = GameSettings.Data.leftHanded;
-        rect.anchorMin = new Vector2(left ? 1f - ZoneWidth : 0f, 0f);
-        rect.anchorMax = new Vector2(left ? 1f : ZoneWidth, 1f);
+        rect.anchorMin = new Vector2(0f, 0f);
+        rect.anchorMax = new Vector2(ZoneWidth, 1f);
         rect.offsetMin = Vector2.zero;
         rect.offsetMax = Vector2.zero;
     }

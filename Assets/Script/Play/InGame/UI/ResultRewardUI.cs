@@ -13,7 +13,11 @@ public class ResultRewardUI : MonoBehaviour
     [SerializeField] private TMP_Text rankText;
     [SerializeField] private TMP_Text statusText;
 
-    private void OnEnable() { Refresh(); }
+    private float countStart = -1f;   // 숫자가 올라가기 시작한 시각
+    private float nextTick;
+    private bool chimed;
+
+    private void OnEnable() { countStart = -1f; nextTick = 0f; chimed = false; Refresh(); }
     private void Update() { Refresh(); }
 
     private void Refresh()
@@ -33,13 +37,21 @@ public class ResultRewardUI : MonoBehaviour
         }
         else
         {
+            // 골드 → 경험치 → 랭크 점수 순서로 띠리리링 올라간다
+            if (countStart < 0f) countStart = Time.unscaledTime;
+            float t = Time.unscaledTime - countStart;
             string rank = reporter.AddedRankPoint == 0 && reporter.RankPoint == 0 ? "-"
-                : Signed(reporter.AddedRankPoint) + "\n<size=55%>현재 " + reporter.RankPoint + "점</size>";
-            string exp = "+" + reporter.AddedExp
+                : Signed(Step(reporter.AddedRankPoint, t - 1.0f)) + "\n<size=55%>현재 " + reporter.RankPoint + "점</size>";
+            string exp = "+" + Step(reporter.AddedExp, t - 0.5f)
                 + (reporter.Level > 0 ? "\n<size=55%>Lv." + reporter.Level + "</size>" : "");
-            Set("+" + reporter.LocalReward, exp, rank, "");
+            Set("+" + Step(reporter.LocalReward, t), exp, rank, "");
+
+            if (t < 1.7f && t >= nextTick) { UIFx.Tick(); nextTick = t + 0.07f; }
+            else if (t >= 1.7f && !chimed) { chimed = true; UIFx.Chime(); }
         }
     }
+
+    private static int Step(int target, float time) { return Mathf.RoundToInt(target * Mathf.Clamp01(time / 0.7f)); }
 
     private static string Signed(int value) { return value > 0 ? "+" + value : value.ToString(); }
 

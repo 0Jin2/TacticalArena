@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
@@ -9,8 +9,9 @@ using UnityEngine.UI;
 // HudLayoutEditor : 버튼 배치 편집 화면 (설정의 "버튼 배치 - 편집")
 //
 //   게임 중 : 조작 버튼마다 반투명 틀이 씌워지고, 틀을 끌면 실제 버튼이 따라 움직인다.
+//   크기   : 버튼을 누르면 선택되고(진하게 표시), 위쪽 "크기" 슬라이더로 선택한 버튼의 크기를 바꾼다.
 //   로비    : 조작 버튼이 없으므로 게임 씬과 같은 기본 배치(PreviewSlots)로 미리보기 버튼을 만들어 편집한다.
-//   저장   : 지금 배치를 GameSettings(hudLayout)에 저장 → 다음 판에도 그대로
+//   저장   : 지금 위치·크기를 GameSettings(hudLayout)에 저장 → 기기와 뒤끝 Settings 테이블에 남아 껐다 켜도 그대로
 //   초기화 : 씬의 기본 배치로 되돌림 (저장까지 됨)
 //   취소   : 편집 전 배치로 되돌리고 닫기
 // ─────────────────────────────────────────────────────────────────────────────
@@ -51,13 +52,21 @@ public class HudLayoutEditor : MonoBehaviour
         public HudLayout.Entry Entry;
         public RectTransform Frame;
         public bool WasActive;
+        public Image FrameImage;
     }
+
+    private static readonly Color FrameColor = new Color(1f, 0.8f, 0.3f, 0.25f);
+    private static readonly Color FrameSelectedColor = new Color(1f, 0.8f, 0.3f, 0.6f);
 
     private GameHud hud;
     private HudLayout layout;
     private RectTransform root;
     private Camera hudCamera;
+    private Rect view;   // 게임 화면이 그려지는 16:9 영역 (UI 크기의 기준)
     private readonly List<Proxy> proxies = new List<Proxy>();
+    private Proxy selected;
+    private Slider sizeSlider;
+    private TextMeshProUGUI sizeLabel;
 
     /// <summary>편집 화면 열기. 게임 중이면 실제 버튼을, 로비면 미리보기 버튼을 편집한다.</summary>
     public static void Open()
@@ -87,9 +96,10 @@ public class HudLayoutEditor : MonoBehaviour
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 700;
         var scaler = gameObject.AddComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920f, 1080f);
-        scaler.matchWidthOrHeight = 0.5f;
+        // 게임 UI 와 같은 크기가 되도록 16:9 영역을 기준으로 배율을 정한다. 버튼은 화면 전체에 놓을 수 있다.
+        view = WideScreen.GameView(Screen.width, Screen.height);
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+        scaler.scaleFactor = view.width / 1920f;
         gameObject.AddComponent<GraphicRaycaster>();
         root = (RectTransform)transform;
 
@@ -106,7 +116,7 @@ public class HudLayoutEditor : MonoBehaviour
         guide.pivot = new Vector2(0.5f, 1f);
         guide.sizeDelta = new Vector2(0f, 90f);
         guide.anchoredPosition = new Vector2(0f, -150f);
-        SettingsUi.Text(guide, "버튼을 끌어서 원하는 곳으로 옮기세요", 44f, TextAlignmentOptions.Center);
+        SettingsUi.Text(guide, "버튼을 끌어서 위치를, 아래 슬라이더로 크기를 정하세요", 44f, TextAlignmentOptions.Center);
 
         var bar = SettingsUi.Rect("Buttons", transform);
         bar.anchorMin = bar.anchorMax = new Vector2(0.5f, 1f);
@@ -126,6 +136,8 @@ public class HudLayoutEditor : MonoBehaviour
         SettingsUi.Button(bar, "취소", new Vector2(220f, 84f), SettingsUi.ButtonColor, OnCancel, out label);
         SettingsUi.Button(bar, "저장", new Vector2(220f, 84f), SettingsUi.AccentColor, OnSave, out label);
 
+        BuildSizePanel();
+
         foreach (var e in layout.Entries)
         {
             if (e.Rect == null || (hud != null && !hud.IsControlUsed(e.Key))) continue;
@@ -142,19 +154,96 @@ public class HudLayoutEditor : MonoBehaviour
 
             proxy.Frame = SettingsUi.Rect("Frame_" + e.Key, transform);
             proxy.Frame.anchorMin = proxy.Frame.anchorMax = new Vector2(0.5f, 0.5f);
-            SettingsUi.Image(proxy.Frame, new Color(1f, 0.8f, 0.3f, 0.25f));
-            string text;
-            var t = SettingsUi.Text(proxy.Frame, Labels.TryGetValue(e.Key, out text) ? text : e.Key, 36f, TextAlignmentOptions.Center);
+            proxy.FrameImage = SettingsUi.Image(proxy.Frame, FrameColor);
+            var t = SettingsUi.Text(proxy.Frame, LabelOf(e.Key), 36f, TextAlignmentOptions.Center);
             t.color = SettingsUi.HeaderColor;
 
             var handle = proxy.Frame.gameObject.AddComponent<DragHandle>();
             var captured = proxy;
             handle.Dragged = data => MoveControl(captured, data);
+            handle.Pressed = () => Select(captured);
             proxies.Add(proxy);
         }
 
+        if (proxies.Count > 0) Select(proxies[0]);
+        guide.SetAsLastSibling();
+        sizePanel.SetAsLastSibling();
         bar.SetAsLastSibling();
         LateUpdate();
+    }
+
+    private RectTransform sizePanel;
+
+    /// <summary>위쪽 "크기" 슬라이더 : 선택한 버튼의 크기를 바꾼다.</summary>
+    private void BuildSizePanel()
+    {
+        sizePanel = SettingsUi.Rect("SizePanel", transform);
+        sizePanel.anchorMin = sizePanel.anchorMax = new Vector2(0.5f, 1f);
+        sizePanel.pivot = new Vector2(0.5f, 1f);
+        sizePanel.sizeDelta = new Vector2(1000f, 90f);
+        sizePanel.anchoredPosition = new Vector2(0f, -250f);
+        SettingsUi.Image(sizePanel, new Color(0f, 0f, 0f, 0.55f), false);
+
+        var h = sizePanel.gameObject.AddComponent<HorizontalLayoutGroup>();
+        h.childAlignment = TextAnchor.MiddleCenter;
+        h.spacing = 30f;
+        h.padding = new RectOffset(30, 30, 0, 0);
+        h.childControlWidth = false;
+        h.childControlHeight = false;
+        h.childForceExpandWidth = false;
+        h.childForceExpandHeight = false;
+
+        var textRect = SettingsUi.Rect("SizeText", sizePanel);
+        textRect.sizeDelta = new Vector2(380f, 70f);
+        var le = textRect.gameObject.AddComponent<LayoutElement>();
+        le.preferredWidth = 380f;
+        le.preferredHeight = 70f;
+        sizeLabel = SettingsUi.Text(textRect, "", 38f, TextAlignmentOptions.MidlineLeft);
+
+        sizeSlider = SettingsUi.Slider(sizePanel, 520f, 60f);
+        sizeSlider.minValue = GameSettings.HudScaleMin;
+        sizeSlider.maxValue = GameSettings.HudScaleMax;
+        sizeSlider.wholeNumbers = false;
+        sizeSlider.SetValueWithoutNotify(1f);
+        sizeSlider.onValueChanged.AddListener(OnSizeChanged);
+    }
+
+    private void Select(Proxy p)
+    {
+        selected = p;
+        foreach (var other in proxies)
+            if (other.FrameImage != null) other.FrameImage.color = other == p ? FrameSelectedColor : FrameColor;
+        RefreshSizeUi();
+    }
+
+    /// <summary>슬라이더·글자를 선택한 버튼의 지금 크기에 맞춘다.</summary>
+    private void RefreshSizeUi()
+    {
+        if (sizeSlider == null) return;
+        sizeSlider.interactable = selected != null;
+        if (selected == null || selected.Entry.Rect == null)
+        {
+            sizeLabel.text = "크기";
+            return;
+        }
+
+        float scale = Mathf.Clamp(HudLayout.CurrentScale(selected.Entry), GameSettings.HudScaleMin, GameSettings.HudScaleMax);
+        sizeSlider.SetValueWithoutNotify(scale);
+        sizeLabel.text = LabelOf(selected.Entry.Key) + " 크기 " + Mathf.RoundToInt(scale * 100f) + "%";
+    }
+
+    private static string LabelOf(string key)
+    {
+        string text;
+        return Labels.TryGetValue(key, out text) ? text : key;
+    }
+
+    private void OnSizeChanged(float value)
+    {
+        if (selected == null || selected.Entry.Rect == null) return;
+        HudLayout.SetScale(selected.Entry, value);
+        KeepOnScreen(selected.Entry.Rect);   // 커져서 화면 밖으로 나가면 안쪽으로 밀어 넣는다.
+        sizeLabel.text = LabelOf(selected.Entry.Key) + " 크기 " + Mathf.RoundToInt(value * 100f) + "%";
     }
 
     /// <summary>로비: 게임 씬과 같은 모양의 조작 영역과 미리보기 버튼을 만든다.</summary>
@@ -212,8 +301,15 @@ public class HudLayoutEditor : MonoBehaviour
         if (parent == null) return;
 
         rect.anchoredPosition += ScreenDeltaToLocal(parent, data.position - data.delta, data.position);
+        KeepOnScreen(rect);
+    }
 
-        // 화면 밖으로 나가지 않게 되돌린다.
+    /// <summary>버튼이 화면 밖으로 나가지 않게 되돌린다.</summary>
+    private void KeepOnScreen(RectTransform rect)
+    {
+        var parent = rect.parent as RectTransform;
+        if (parent == null) return;
+
         var corners = new Vector3[4];
         rect.GetWorldCorners(corners);
         Vector2 min = RectTransformUtility.WorldToScreenPoint(hudCamera, corners[0]);
@@ -233,9 +329,11 @@ public class HudLayoutEditor : MonoBehaviour
         return b - a;
     }
 
-    private class DragHandle : MonoBehaviour, IBeginDragHandler, IDragHandler
+    private class DragHandle : MonoBehaviour, IPointerDownHandler, IBeginDragHandler, IDragHandler
     {
         public Action<PointerEventData> Dragged;
+        public Action Pressed;
+        public void OnPointerDown(PointerEventData eventData) { if (Pressed != null) Pressed(); }
         public void OnBeginDrag(PointerEventData eventData) { }
         public void OnDrag(PointerEventData eventData) { if (Dragged != null) Dragged(eventData); }
     }
@@ -255,6 +353,7 @@ public class HudLayoutEditor : MonoBehaviour
     private void OnReset()
     {
         layout.ResetCustom();
+        RefreshSizeUi();
     }
 
     private void OnCancel()

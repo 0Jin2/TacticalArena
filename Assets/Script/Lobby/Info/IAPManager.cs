@@ -48,6 +48,13 @@ public class IAPManager : MonoBehaviour, IStoreListener
         return product != null ? product.metadata.localizedPrice : 0;
     }
 
+    /// <summary>스토어가 알려 준 통화 코드 (KRW, USD …). 모르면 빈 글자</summary>
+    public string CurrencyCode(string productId)
+    {
+        Product product = Find(productId);
+        return product != null && product.metadata.isoCurrencyCode != null ? product.metadata.isoCurrencyCode : "";
+    }
+
     private static Product Find(string productId)
     {
         if (storeController == null) return null;

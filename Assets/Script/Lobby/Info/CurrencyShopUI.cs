@@ -220,13 +220,12 @@ public class CurrencyShopUI : MonoBehaviour
     private void DrawGemCards()
     {
         var iap = IAPManager.Instance;
-        // 가장 작은 상품의 "1원당 젬"을 기준으로 보너스 % 를 계산한다
+        // 가장 작은 상품의 "1원당 젬"을 기준으로 보너스 % 를 계산한다.
+        // 단, 스토어가 준 가격이 서로 비교할 수 있을 때만 계산한다. (PricesComparable)
+        bool showBonus = PricesComparable(iap);
         double baseRate = 0;
-        if (iap != null && gemCards.Count > 0)
-        {
-            decimal price = iap.PriceValue(gemCards[0].productId);
-            if (price > 0) baseRate = Jem(gemCards[0]) / (double)price;
-        }
+        if (showBonus)
+            baseRate = Jem(gemCards[0]) / (double)iap.PriceValue(gemCards[0].productId);
 
         foreach (var c in gemCards)
         {
@@ -235,11 +234,43 @@ public class CurrencyShopUI : MonoBehaviour
             c.priceText.text = price ?? "준비 중";
 
             int bonus = 0;
-            if (baseRate > 0 && price != null)
+            if (showBonus && baseRate > 0)
                 bonus = Mathf.RoundToInt((float)((Jem(c) / (double)iap.PriceValue(c.productId) / baseRate - 1) * 100));
             c.bonusBadge.SetActive(bonus > 0);
             c.bonusText.text = $"+{bonus}%";
         }
+    }
+
+    /// <summary>
+    /// 보너스 % 를 계산해도 되는지 확인한다.
+    ///   - 모든 상품의 가격을 스토어에서 받았고
+    ///   - 통화가 모두 같고
+    ///   - 큰 상품일수록 가격이 비싸야 한다. (젬 개수 순서와 가격 순서가 같음)
+    /// 하나라도 어긋나면(예: 에디터 가짜 스토어가 상품마다 다른 가격을 줄 때) 보너스를 숨긴다.
+    /// </summary>
+    private bool PricesComparable(IAPManager iap)
+    {
+        if (iap == null || gemCards.Count == 0) return false;
+
+        string currency = null;
+        decimal previousPrice = 0;
+        int previousJem = 0;
+        foreach (var c in gemCards)
+        {
+            if (iap.PriceString(c.productId) == null) return false;
+            decimal price = iap.PriceValue(c.productId);
+            if (price <= 0) return false;
+
+            string code = iap.CurrencyCode(c.productId);
+            if (currency == null) currency = code;
+            else if (code != currency) return false;
+
+            int jem = Jem(c);
+            if (previousJem > 0 && jem > previousJem && price <= previousPrice) return false;
+            previousPrice = price;
+            previousJem = jem;
+        }
+        return true;
     }
 
     private static int Jem(GemCard c)

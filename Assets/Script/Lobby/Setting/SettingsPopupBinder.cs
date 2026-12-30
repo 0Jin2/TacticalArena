@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using BackEnd;
 using UnityEngine;
@@ -65,19 +65,9 @@ public class SettingsPopupBinder : MonoBehaviour
         BindOnOff("HPNumber", d => d.showHpNumbers, (d, v) => d.showHpNumbers = v);
         BindOnOff("PingFPS", d => d.showPingFps, (d, v) => d.showPingFps = v);
 
-        // 그래픽
-        BindChoice("GraphicQuality", d => d.graphicsQuality, (d, v) => d.graphicsQuality = v);
-
         // 조작
-        BindOnOff("LeftHandMode", d => d.leftHanded, (d, v) => d.leftHanded = v);
         BindChoice("JoystickType", d => d.joystickType, (d, v) => d.joystickType = v);
-        BindSlider("JoystickSize", d => d.joystickSize, (d, v) => d.joystickSize = v);
-        BindSlider("JoystickSensitivity", d => d.joystickSensitivity, (d, v) => d.joystickSensitivity = v);
         BindButton("ButtonLayout", OpenButtonLayout);
-
-        // 접근성
-        BindChoice("ColorBlindMode", d => d.colorBlindMode, (d, v) => d.colorBlindMode = v);
-        BindSlider("UIScale", d => d.uiScale, (d, v) => d.uiScale = v);
 
         // 사운드 (오디오 믹서)
         BindSlider("MASTER_SOUND", d => d.masterVolume, (d, v) => d.masterVolume = v);
@@ -89,7 +79,6 @@ public class SettingsPopupBinder : MonoBehaviour
 
         // 알림 · 소셜
         BindOnOff("PartyInvite", d => d.partyInvite, (d, v) => d.partyInvite = v);
-        BindOnOff("PushAlarm", d => d.pushAlarm, (d, v) => d.pushAlarm = v);
 
         // 계정
         BindButton("Coupon", OpenCoupon);

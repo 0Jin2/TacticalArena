@@ -23,6 +23,9 @@ public class AdRewardManager : MonoBehaviour
     private int GoldLimit { get { return ShopServer.AdLimit("ad_gold", 3); } }
     private int JemLimit { get { return ShopServer.AdLimit("ad_jem", 1); } }
 
+    // 에디터와 개발용(Development Build) 앱에서는 구글의 "테스트 광고"를 쓴다.
+    // 내 진짜 광고를 시험 삼아 반복해서 보면 AdMob 계정이 제한될 수 있기 때문.
+    private const string TestRewardedId = "ca-app-pub-3940256099942544/5224354917";   // 구글 공식 테스트용
     private string adUnitIdGold = "ca-app-pub-2641468964282714/4743495482";
     private string adUnitIdJem = "ca-app-pub-2641468964282714/2376530054";
 
@@ -47,6 +50,7 @@ public class AdRewardManager : MonoBehaviour
     private void Start()
     {
         GameSettingsRuntime.Ensure();
+        if (Debug.isDebugBuild) adUnitIdGold = adUnitIdJem = TestRewardedId;
         ShopServer.Changed += UpdateUI;
         StartCoroutine(LoadAdRewardData());
     }

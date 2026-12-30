@@ -115,8 +115,8 @@ public class UserInfoManager : MonoBehaviour
     {
         if (!ShopServer.Loaded) return;
         if (levelText != null) levelText.text = ShopServer.Level.ToString();
-        if (goldText != null) goldText.text = ShopServer.Gold.ToString();
-        if (jemText != null) jemText.text = ShopServer.Jem.ToString();
+        UIFx.CountTo(goldText, ShopServer.Gold);   // 값이 바뀌면 숫자가 올라가는 연출
+        UIFx.CountTo(jemText, ShopServer.Jem);
         onCurrencyChanged?.Invoke(ShopServer.Gold, ShopServer.Jem);
         OnTutorialDataLoaded?.Invoke();
     }

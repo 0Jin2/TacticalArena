@@ -4,6 +4,20 @@ using UnityEngine;
 
 public class CameraResolution : MonoBehaviour
 {
+    // 16:9 바깥의 검은 여백을 매 화면마다 검정으로 지우는 카메라 (없으면 이전 화면의 그림이 여백에 남는다)
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void CreateBarCleaner()
+    {
+        var go = new GameObject("LetterboxCleaner");
+        DontDestroyOnLoad(go);
+        var cleaner = go.AddComponent<Camera>();
+        cleaner.depth = -100;
+        cleaner.cullingMask = 0;
+        cleaner.clearFlags = CameraClearFlags.SolidColor;
+        cleaner.backgroundColor = Color.black;
+        cleaner.orthographic = true;
+    }
+
     void Awake()
     {
         // 실행되자마자 카메라 배경을 검정색으로 고정
